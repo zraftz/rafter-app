@@ -1,0 +1,414 @@
+# Architecture contract for the single-group application workspace. Uses zrail 0.0.3-rc.8.
+schema = 2
+adapters = ["rust"]
+
+[repository]
+roots = ["crates"]
+exclude = ["target/**"]
+workspace_members = "exact"
+nested_git = "deny"
+submodules = "deny"
+symlinks = "inside"
+
+[dependencies]
+mode = "locked"
+unassigned_packages = "deny"
+cycles = "deny"
+
+[[dependencies.crate_root]]
+package = "rafter"
+root = "rafter"
+reason = "Both crates share the same pinned consensus kernel."
+[dependencies.crate_root.source]
+kind = "git"
+repository = "https://github.com/zraftz/rafter.git"
+rev = "cbd84f3c1cb1033f05522ce9036eb699c356e11e"
+
+[[dependencies.crate_root]]
+package = "rafter-runtime-api"
+root = "rafter_runtime_api"
+reason = "Both crates depend on the persisted-runtime contract."
+[dependencies.crate_root.source]
+kind = "git"
+repository = "https://github.com/zraftz/rafter-runtime.git"
+rev = "25834ad8066762a9c0d6c2e60b6da268bb7f7ab1"
+
+[[dependencies.crate_root]]
+package = "rafter-runtime"
+root = "rafter_runtime"
+reason = "Single-group tests drive the concrete durable runtime."
+[dependencies.crate_root.source]
+kind = "git"
+repository = "https://github.com/zraftz/rafter-runtime.git"
+rev = "25834ad8066762a9c0d6c2e60b6da268bb7f7ab1"
+
+[[dependencies.crate_root]]
+package = "rafter-storage"
+root = "rafter_storage"
+reason = "Single-group tests use the concrete stores."
+[dependencies.crate_root.source]
+kind = "git"
+repository = "https://github.com/zraftz/rafter-runtime.git"
+rev = "25834ad8066762a9c0d6c2e60b6da268bb7f7ab1"
+
+[source.rust]
+module_docs = "required"
+facades = "declarative"
+entrypoints = "declarative"
+tests = "sibling"
+
+[source.rust.macros]
+mode = "deny-unreviewed"
+
+[[source.rust.macros.allow]]
+name = "Clone"
+field_mutation = "none"
+reason = "The builtin Clone derive duplicates a data type field by field."
+
+[[source.rust.macros.allow]]
+name = "Copy"
+field_mutation = "none"
+reason = "The builtin Copy derive marks a data type as trivially duplicated."
+
+[[source.rust.macros.allow]]
+name = "Debug"
+field_mutation = "none"
+reason = "The builtin Debug derive renders a data type for diagnostics only."
+
+[[source.rust.macros.allow]]
+name = "Default"
+field_mutation = "none"
+reason = "The builtin Default derive composes per-field defaults."
+
+[[source.rust.macros.allow]]
+name = "Eq"
+field_mutation = "none"
+reason = "The builtin Eq derive asserts reflexive equality for a data type."
+
+[[source.rust.macros.allow]]
+name = "Hash"
+field_mutation = "none"
+resolution = "conservative"
+reason = "The builtin Hash derive feeds a data type's fields to a hasher."
+
+[[source.rust.macros.allow]]
+name = "Ord"
+field_mutation = "none"
+reason = "The builtin Ord derive orders a data type by declaration order."
+
+[[source.rust.macros.allow]]
+name = "PartialEq"
+field_mutation = "none"
+reason = "The builtin PartialEq derive compares a data type field by field."
+
+[[source.rust.macros.allow]]
+name = "PartialOrd"
+field_mutation = "none"
+reason = "The builtin PartialOrd derive orders a data type by declaration order."
+
+[[source.rust.macros.allow]]
+name = "assert"
+field_mutation = "none"
+resolution = "conservative"
+reason = "The std `assert` expansion evaluates an ordinary Rust condition and panics."
+
+[[source.rust.macros.allow]]
+name = "assert_eq"
+field_mutation = "none"
+resolution = "conservative"
+reason = "The std `assert_eq` expansion compares two ordinary Rust expressions and panics."
+
+[[source.rust.macros.allow]]
+name = "assert_ne"
+field_mutation = "none"
+resolution = "conservative"
+reason = "The std `assert_ne` expansion compares two ordinary Rust expressions and panics."
+
+[[source.rust.macros.allow]]
+name = "debug_assert"
+reason = "The std `debug_assert` expansion is the assert family under debug assertions."
+
+[[source.rust.macros.allow]]
+name = "format"
+field_mutation = "none"
+resolution = "conservative"
+reason = "The std `format` expansion renders ordinary Rust expressions into a String."
+
+[[source.rust.macros.allow]]
+name = "matches"
+field_mutation = "none"
+resolution = "conservative"
+reason = "The std `matches` expansion tests one ordinary Rust expression against a pattern."
+
+[[source.rust.macros.allow]]
+name = "panic"
+field_mutation = "none"
+reason = "The std `panic` expansion aborts the current thread; the house style reviews each use."
+
+[[source.rust.macros.allow]]
+name = "unreachable"
+field_mutation = "none"
+inputs = "opaque"
+reason = "The std `unreachable` expansion marks an impossible state; the house style reviews each use."
+
+[[source.rust.macros.allow]]
+name = "vec"
+field_mutation = "none"
+resolution = "conservative"
+reason = "The std `vec` expansion builds a Vec from ordinary Rust expressions."
+
+[[source.rust.macros.allow]]
+name = "write"
+field_mutation = "none"
+resolution = "conservative"
+reason = "The std `write` expansion formats ordinary Rust expressions into a writer."
+
+[source.rust.hygiene]
+unsafe = "deny"
+lint_suppressions = "reasoned"
+deny_methods = ["unwrap"]
+deny_macros = ["todo", "unimplemented", "dbg"]
+
+[source.rust.size.facade]
+target = 100
+hard = 225
+
+[source.rust.size.implementation]
+target = 300
+hard = 1000
+
+[source.rust.size.test]
+target = 400
+hard = 1500
+
+[source.rust.size.auxiliary]
+target = 600
+hard = 1500
+
+[profiles.no-ambient-services]
+[profiles.no-ambient-services.effects]
+deny = [
+  "network",
+  "async-runtime",
+  "database",
+  "container-runtime",
+  "randomness",
+]
+
+[profiles.sealed-production]
+reachability = "production"
+[profiles.sealed-production.effects]
+deny = [
+  "filesystem",
+  "network",
+  "process",
+  "thread",
+  "wall-clock",
+  "environment",
+  "async-runtime",
+  "database",
+  "container-runtime",
+  "randomness",
+]
+
+[[layer]]
+name = "application"
+packages = ["rafter-app"]
+may_depend_on = []
+profiles = ["no-ambient-services", "sealed-production"]
+reason = "The synchronous state-machine orchestration for one group."
+
+[layer.dependencies]
+external = "locked"
+
+[[layer]]
+name = "service"
+packages = ["rafter-service"]
+may_depend_on = ["application"]
+profiles = ["no-ambient-services", "sealed-production"]
+reason = "The managed handle and transport contract for one group."
+
+[layer.dependencies]
+external = "locked"
+
+[[dependency]]
+name = "rafter-app-runtime-boundary"
+from = "rafter-app"
+deny = ["rafter-runtime", "rafter-storage"]
+kinds = ["normal", "build"]
+reachability = "direct"
+reason = "The production layer uses the runtime contract. Only the tests may depend directly on the concrete runtime and stores."
+
+[[dependency]]
+name = "rafter-service-runtime-boundary"
+from = "rafter-service"
+deny = ["rafter-runtime", "rafter-storage"]
+kinds = ["normal", "build"]
+reachability = "direct"
+reason = "The production layer uses the runtime contract. Only the tests may depend directly on the concrete runtime and stores."
+
+[[scope]]
+name = "application-io-free"
+include = ["crates/rafter-app/src/**"]
+reason = "The embedded state-machine layer stays deterministic; durability and IO belong to the runtime beneath it."
+[scope.symbols]
+deny = [
+  "std::fs",
+  "std::net",
+  "std::io",
+  "std::process",
+  "std::thread",
+  "std::time",
+  "std::env",
+  "tokio",
+]
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-app/src/lib.rs"
+reason = "Pre-adoption module facade holding implementation; shrink toward the 100-line target as items move behind named modules."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-app/tests/gen7_boundary_probe.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-app/tests/group_apply.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-app/tests/group_lifecycle.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-app/tests/group_membership_losslessness.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-app/tests/group_proposal_lifecycle.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-app/tests/group_read.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-app/tests/group_read_lifecycle.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-app/tests/recovery_transaction.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-app/tests/support/mod.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/src/handle/tests.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/adoption.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/in_memory_read.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/in_memory_write.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/read_waiters.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/support/mod.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/support/scripted.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/support/transport.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/transport_checkpoint_merge.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/transport_committed_floor.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/transport_committed_transition.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/transport_current_state_merge.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/transport_driver.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/transport_failures.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/transport_identity.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/transport_membership.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/transport_recovery_replay.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/transport_service_state.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/transport_streams.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."
+
+[[ratchet]]
+rule = "rust.file-size"
+target = "crates/rafter-service/tests/transport_waiters.rs"
+reason = "Pre-adoption scenario-suite size held as shrink-only debt; split by scenario toward the 400-line target."

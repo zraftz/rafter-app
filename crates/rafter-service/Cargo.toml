@@ -1,0 +1,21 @@
+[package]
+name = "rafter-service"
+version = "0.0.2-alpha.1"
+description = "Async managed service layer and integration traits for Rafter."
+keywords = ["raft", "consensus", "async", "replication", "service"]
+categories = ["asynchronous", "network-programming", "database-implementations"]
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rafter.workspace = true
+rafter-app = { path = "../rafter-app", version = "=0.0.2-alpha.1" }
+rafter-runtime-api.workspace = true
+
+[dev-dependencies]
+rafter-runtime.workspace = true
+rafter-storage.workspace = true
+
+[lints]
+workspace = true

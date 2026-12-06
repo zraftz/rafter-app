@@ -1,0 +1,200 @@
+//! Membership request translation and the group's membership event stream.
+//!
+//! A configuration this replica moved through stays owed until a report
+//! carrying it reaches a caller, whatever caused the move; effective and
+//! committed are two independent facts, reported effective first. Which
+//! configurations are legal is the kernel's judgement, not this module's.
+
+use super::{
+    Debug, GroupStepReport, MembershipChange, MembershipEvent, PersistedRaftRuntime,
+    ProposalRejection, RaftGroup, RaftInput, ReplicatedStateMachine,
+};
+
+impl<G, A, R> RaftGroup<G, A, R>
+where
+    G: Clone + Ord + Debug + Send + Sync + 'static,
+    A: ReplicatedStateMachine,
+    A::CommandResult: Clone,
+    R: PersistedRaftRuntime,
+{
+    pub(super) fn membership_change_input(change: MembershipChange) -> RaftInput {
+        match change {
+            MembershipChange::AddLearner { node_id, info: _ } => RaftInput::AddLearner {
+                learner_id: node_id,
+            },
+            MembershipChange::PromoteLearner { node_id, barrier } => RaftInput::PromoteLearner {
+                learner_id: node_id,
+                promotion_barrier: barrier,
+            },
+            MembershipChange::RemoveNode { node_id } => {
+                RaftInput::RemoveVoter { voter_id: node_id }
+            }
+            MembershipChange::EnterJoint {
+                target,
+                promotion_barriers,
+            } => RaftInput::EnterJoint {
+                target,
+                promotion_barriers,
+            },
+            MembershipChange::LeaveJoint => RaftInput::LeaveJoint,
+            MembershipChange::ChangeVoters { target } => RaftInput::ChangeMembership {
+                target,
+                promotion_barriers: Vec::new(),
+            },
+        }
+    }
+
+    pub(super) fn record_membership_rejection(
+        &self,
+        reason: ProposalRejection,
+        report: &mut GroupStepReport<G, A::CommandResult>,
+    ) {
+        report.membership_events.push(MembershipEvent::Rejected {
+            group_id: self.group_id.clone(),
+            reason,
+            leader_hint: self.raft.leader_hint(),
+        });
+    }
+
+    /// Reports every membership fact this group has moved through and not yet
+    /// reported.
+    ///
+    /// **Two independent diffs, and no third condition on either.** The stream
+    /// is what a transport driver follows to keep its peer set current, so a
+    /// configuration this replica moved through and did not report is a set of
+    /// replicas the link layer authorizes wrongly until some unrelated later
+    /// change happens to arrive. The cause of the move is therefore not consulted:
+    /// a local membership request, a configuration entry that arrived by
+    /// replication, a new leader truncating an uncommitted one back off the log,
+    /// and a snapshot install are the same fact to a consumer, and the two of
+    /// them that carry no membership request are the two most dangerous to miss.
+    ///
+    /// This previously gated the effective event on the step having carried a
+    /// membership *request* and on the committed configuration standing still.
+    /// Both clauses were wrong and each hid a different case. The request clause
+    /// silenced every follower: a replica that learns a joint configuration by
+    /// replication never widens, so the joiner it must authorize cannot catch up
+    /// and the change that needs it cannot commit. The standing-still clause
+    /// silenced every step that moved both at once — a single-voter leader
+    /// commits its own change in the step that appends it — leaving a consumer
+    /// the committed fact alone, which is exactly the fact it may not widen for.
+    ///
+    /// **The comparison is against the last report this group handed back, not
+    /// against a snapshot taken when this step began.** A pre-step snapshot made
+    /// every failing step lose what it had moved through, because the runtime
+    /// moves its configuration before the group finishes the step and everything
+    /// after that can fail. The mark moves here and only here, so a delta stays
+    /// owed until it is carried out of the group in a report a caller receives.
+    ///
+    /// **Order is load-bearing and is effective-then-committed.** One step can
+    /// commit a configuration while a later one is already in effect, and a
+    /// consumer that may only narrow for the committed fact has to have seen the
+    /// widening first, or it narrows past a joiner the configuration in effect
+    /// still needs.
+    ///
+    /// A report that owes neither fact carries nothing, which is what keeps "the
+    /// configuration changed" readable: a consumer republishing an unchanged
+    /// peer set every tick cannot tell a real change from noise.
+    ///
+    /// **The committed half is a queue first and a comparison second, and only
+    /// the committed half.** The kernel names every configuration entry the
+    /// commit index crosses, so a step that crossed several reports several — in
+    /// index order, each carrying its own entry's index, term, and membership.
+    /// The comparison then runs against whatever the queue left, and catches the
+    /// committed moves that cross no entry at all: a snapshot install carries a
+    /// boundary configuration and no history, and a group opened over a runtime
+    /// whose commit index already moved has no output to replay.
+    ///
+    /// **The two halves of that are different events, and used to be one.** The
+    /// queue emits [`MembershipEvent::Applied`], which carries the crossed
+    /// entry's own index; the comparison emits
+    /// [`MembershipEvent::CommittedEndpoint`], which carries this replica's
+    /// commit index as an observation point. Both are committed facts and both
+    /// must be reported, but only the first is evidence that the stream has been
+    /// consumed *through* its index — the second covers nothing beneath itself,
+    /// because the moves that produce it are precisely the ones with no history
+    /// to carry. A consumer holding one position for both claimed coverage it
+    /// never had and then skipped the crossings a later recovery replayed
+    /// beneath it, which spends no identity and owes no fence. The variants say
+    /// which is which so the consumer does not have to guess.
+    ///
+    /// Sampling the committed membership once per step was the defect. A replica
+    /// catching up receives several configuration entries under one commit floor,
+    /// and if an intermediate one added a replica that a later one removed, the
+    /// sampled value is *identical* before and after — no event, and the identity
+    /// the cluster spent is never spent here. It never even had to be a wide
+    /// window: a leader that commits `+5` and then `−5` while a follower is one
+    /// round behind produces it.
+    ///
+    /// **The effective half stays a comparison, and that asymmetry is
+    /// deliberate.** A committed configuration is a permanent identity fact — it
+    /// authorized replicas and spent identities, and nothing can take it back —
+    /// so every one of them has to be reported even when the endpoints match. An
+    /// effective configuration is a *current* answer to "who may speak", it can
+    /// be truncated back off the log, and an intermediate one that a step both
+    /// entered and left never served an admission decision: no frame was checked
+    /// against it, because the step that produced it had not returned. What a
+    /// consumer needs from the effective half is the configuration in force now,
+    /// which is exactly what the comparison gives it, and reporting transient
+    /// intermediates would ask a link layer to widen for a set that no longer
+    /// exists.
+    pub(super) fn record_membership_changes(
+        &mut self,
+        report: &mut GroupStepReport<G, A::CommandResult>,
+    ) {
+        let effective_membership = self.raft.membership();
+        let committed_membership = self.raft.committed_membership();
+
+        if effective_membership != self.reported_membership.effective {
+            // The observation point rather than the entry that caused the move,
+            // because a truncation and a snapshot install have no such entry.
+            // `MembershipEvent::EffectiveChanged` says so at the field.
+            let index = self.raft.last_log_index();
+            let term = self
+                .raft
+                .term_at_index(index)
+                .unwrap_or_else(|| self.raft.current_term());
+            report
+                .membership_events
+                .push(MembershipEvent::EffectiveChanged {
+                    group_id: self.group_id.clone(),
+                    index,
+                    term,
+                    membership: effective_membership.clone(),
+                });
+            self.reported_membership.effective = effective_membership;
+        }
+
+        // Drained before the comparison, so the comparison judges what the queue
+        // left behind rather than the state the step started from. Reported in
+        // index order, which is the order the commit index crossed them.
+        for crossing in std::mem::take(&mut self.reported_membership.crossed) {
+            report.membership_events.push(MembershipEvent::Applied {
+                group_id: self.group_id.clone(),
+                index: crossing.index,
+                term: crossing.term,
+                previous: crossing.previous,
+                membership: crossing.membership.clone(),
+            });
+            self.reported_membership.committed = crossing.membership;
+        }
+
+        if committed_membership == self.reported_membership.committed {
+            return;
+        }
+        let index = self.raft.commit_index();
+        let term = self
+            .raft
+            .term_at_index(index)
+            .unwrap_or_else(|| self.raft.current_term());
+        report
+            .membership_events
+            .push(MembershipEvent::CommittedEndpoint {
+                group_id: self.group_id.clone(),
+                index,
+                term,
+                membership: committed_membership.clone(),
+            });
+        self.reported_membership.committed = committed_membership;
+    }
+}
