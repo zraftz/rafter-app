@@ -32,6 +32,7 @@ pub(super) struct InMemoryRaftState<G, A: ReplicatedStateMachine, R> {
     /// look, because generated read IDs strictly increase and cannot match one.
     pub(super) routed_read_outcome: Option<(ReadId, ReadError)>,
     pub(super) max_drive_steps: usize,
+    pub(super) draining: bool,
     pub(super) shutting_down: bool,
 }
 
@@ -47,6 +48,28 @@ where
     R: PersistedRaftRuntime + Send + 'static,
     R::Error: Debug + Send + 'static,
 {
+    pub(super) fn maintenance(
+        &mut self,
+        group_id: &G,
+        change: Option<bool>,
+    ) -> Result<DrainStatus, DrainError> {
+        crate::maintenance::update_admission(
+            &self.group_id,
+            group_id,
+            self.shutting_down,
+            &mut self.draining,
+            change,
+        )?;
+        let (reads, writes) = self
+            .groups
+            .get(&self.primary_node_id)
+            .map_or((0, 0), |group| {
+                let metrics = group.metrics();
+                (metrics.reserved_reads, metrics.pending_proposals)
+            });
+        Ok(DrainStatus::new(self.draining, reads, writes))
+    }
+
     pub(super) fn reject_if_shutting_down(&self) -> Result<(), ManagedDriverError> {
         if self.shutting_down {
             return Err(ManagedDriverError::ShuttingDown);

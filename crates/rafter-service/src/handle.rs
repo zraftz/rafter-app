@@ -10,6 +10,7 @@ use crate::{
     error::{MetricsError, ReadError, ShutdownError, TransferLeadershipError, WriteError},
     membership::MembershipController,
     watch::MetricsWatch,
+    DrainError, DrainStatus,
 };
 
 /// Cloneable managed Raft handle for one group.
@@ -142,6 +143,35 @@ where
         self.tx
             .read(self.group_id.clone(), query, consistency, options)
             .await
+    }
+
+    /// Refuses new client reads and writes while protocol and existing clients keep progressing.
+    ///
+    /// Repeating the call keeps admission closed and reports the current counts.
+    /// The supervisor can poll [`Self::drain_status`] under its own deadline.
+    ///
+    /// # Errors
+    /// Returns [`DrainError`] when the driver cannot set admission for this group.
+    pub fn begin_drain(&self) -> Result<DrainStatus, DrainError> {
+        self.tx.begin_drain(&self.group_id)
+    }
+
+    /// Observes local client admission and tracked work during maintenance.
+    ///
+    /// # Errors
+    /// Returns [`DrainError`] when the driver cannot report admission for this group.
+    pub fn drain_status(&self) -> Result<DrainStatus, DrainError> {
+        self.tx.drain_status(&self.group_id)
+    }
+
+    /// Cancels planned maintenance and reopens client admission.
+    ///
+    /// The driver still enforces cluster membership and leadership.
+    ///
+    /// # Errors
+    /// Returns [`DrainError`] when the driver cannot set admission for this group.
+    pub fn cancel_drain(&self) -> Result<DrainStatus, DrainError> {
+        self.tx.cancel_drain(&self.group_id)
     }
 
     /// Requests transfer of leadership to `target`.

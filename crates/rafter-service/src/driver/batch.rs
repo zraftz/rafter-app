@@ -58,6 +58,14 @@ where
             let error = error.into_write_error(WriteFate::NotAppended);
             return repeat_write_error(write_count, &error);
         }
+        if self.draining {
+            return repeat_write_error(
+                write_count,
+                &WriteError::Unavailable {
+                    reason: DriverUnavailableReason::Draining,
+                },
+            );
+        }
         let PreparedWriteBatch {
             mut states,
             proposals,

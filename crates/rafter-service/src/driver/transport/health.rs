@@ -198,10 +198,9 @@ where
     /// Returns why this driver is refusing new client work, if it is.
     ///
     /// The one accessor a supervisor polls to decide whether this replica is
-    /// still worth routing to. Every non-serving state leaves the protocol
-    /// running — the driver still ticks, delivers, and applies what commits — so
-    /// this is about *client* service and never about whether the replica is
-    /// participating.
+    /// still worth routing to. The driver continues ticking, delivering, and
+    /// applying what commits until it shuts down. During
+    /// [`DriverServiceState::Draining`], it continues resolving accepted client work.
     ///
     /// [`DriverServiceState::NotMember`] ends on its own when a configuration
     /// names this replica again. [`DriverServiceState::Decommissioned`] does not:

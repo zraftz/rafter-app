@@ -127,6 +127,7 @@ where
                 contradiction: None,
                 staged_membership: None,
                 checkpoint_epoch: 0,
+                draining: false,
                 shutting_down: false,
             })),
         };

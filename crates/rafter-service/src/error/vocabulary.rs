@@ -129,6 +129,8 @@ impl fmt::Display for ReadAbandonReason {
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DriverUnavailableReason {
+    /// New client operations are refused for planned maintenance.
+    Draining,
     /// A committed configuration change removed this driver's own replica, and
     /// the identity it served is spent.
     Decommissioned,
@@ -180,6 +182,7 @@ impl DriverUnavailableReason {
     pub const fn from_service_state(state: crate::DriverServiceState) -> Option<Self> {
         match state {
             crate::DriverServiceState::Serving => None,
+            crate::DriverServiceState::Draining => Some(Self::Draining),
             crate::DriverServiceState::Decommissioned { .. } => Some(Self::Decommissioned),
             crate::DriverServiceState::NotMember { .. } => Some(Self::NotMember),
             crate::DriverServiceState::ContradictoryCurrentState { .. } => {
@@ -206,6 +209,7 @@ impl fmt::Display for DriverUnavailableReason {
                 "a committed transition declares a predecessor this driver's record is not"
             }
             Self::Released => "the driver released its group and holds none",
+            Self::Draining => "the driver is draining for planned maintenance",
             Self::ShuttingDown => "the driver has shut down",
         })
     }

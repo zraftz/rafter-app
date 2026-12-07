@@ -28,8 +28,9 @@ use super::super::*;
 /// than counts, like [`TransportRaftDriver::peer_policy_is_stale`] and unlike the
 /// refusal counters: they say what is true now.
 ///
-/// **Two of them end and four do not.** [`DriverServiceState::NotMember`]
-/// clears when the cluster names this replica again, and
+/// [`DriverServiceState::Draining`] clears when the supervisor cancels
+/// maintenance. [`DriverServiceState::NotMember`] clears when the cluster
+/// names this replica again, and
 /// [`DriverServiceState::Released`] ends at the next adoption.
 /// [`DriverServiceState::ContradictoryCurrentState`],
 /// [`DriverServiceState::ContradictoryTransitionPredecessor`],
@@ -55,6 +56,11 @@ pub enum DriverServiceState {
     /// configuration at all with nothing spent, which is
     /// [`DriverServiceState::NotMember`].
     Serving,
+    /// The supervisor closed client admission for planned maintenance.
+    ///
+    /// Peer messages, replication, and already-admitted work continue until
+    /// shutdown. The supervisor can reopen admission if it cancels maintenance.
+    Draining,
     /// A committed configuration change removed this driver's own replica.
     ///
     /// Terminal for this incarnation and not for the driver. The group stays

@@ -39,6 +39,7 @@ use crate::{
     },
     handle::RaftHandle,
     watch::{MetricsPublisher, MetricsWatch},
+    DrainError, DrainStatus,
 };
 
 mod adoption;

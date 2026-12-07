@@ -103,6 +103,18 @@ where
         })
     }
 
+    fn begin_drain(&self, group_id: &G) -> Result<DrainStatus, DrainError> {
+        self.inner.lock().maintenance(group_id, Some(true))
+    }
+
+    fn drain_status(&self, group_id: &G) -> Result<DrainStatus, DrainError> {
+        self.inner.lock().maintenance(group_id, None)
+    }
+
+    fn cancel_drain(&self, group_id: &G) -> Result<DrainStatus, DrainError> {
+        self.inner.lock().maintenance(group_id, Some(false))
+    }
+
     fn metrics(&self, group_id: G) -> Result<MetricsWatch<G>, MetricsError> {
         let state = self.inner.lock();
         if group_id != state.group_id {
