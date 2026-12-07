@@ -10,9 +10,9 @@ rust-version = "1.88"
 
 [workspace.dependencies]
 rafter = { git = "https://github.com/zraftz/rafter.git", rev = "e6aa7588d1c2570b13a7a555ca9e86292d2909d0" }
-rafter-runtime-api = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "21c1e85e47a8fc288365c5e0c475ee16daa73d17" }
-rafter-runtime = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "21c1e85e47a8fc288365c5e0c475ee16daa73d17" }
-rafter-storage = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "21c1e85e47a8fc288365c5e0c475ee16daa73d17" }
+rafter-runtime-api = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "ac8c67a4c4f75590f2bc8aafe09e4dc48d20083d" }
+rafter-runtime = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "ac8c67a4c4f75590f2bc8aafe09e4dc48d20083d" }
+rafter-storage = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "ac8c67a4c4f75590f2bc8aafe09e4dc48d20083d" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

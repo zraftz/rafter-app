@@ -31,7 +31,7 @@ reason = "Both crates depend on the persisted-runtime contract."
 [dependencies.crate_root.source]
 kind = "git"
 repository = "https://github.com/zraftz/rafter-runtime.git"
-rev = "21c1e85e47a8fc288365c5e0c475ee16daa73d17"
+rev = "ac8c67a4c4f75590f2bc8aafe09e4dc48d20083d"
 
 [[dependencies.crate_root]]
 package = "rafter-runtime"
@@ -40,7 +40,7 @@ reason = "Single-group tests drive the concrete durable runtime."
 [dependencies.crate_root.source]
 kind = "git"
 repository = "https://github.com/zraftz/rafter-runtime.git"
-rev = "21c1e85e47a8fc288365c5e0c475ee16daa73d17"
+rev = "ac8c67a4c4f75590f2bc8aafe09e4dc48d20083d"
 
 [[dependencies.crate_root]]
 package = "rafter-storage"
@@ -49,7 +49,7 @@ reason = "Single-group tests use the concrete stores."
 [dependencies.crate_root.source]
 kind = "git"
 repository = "https://github.com/zraftz/rafter-runtime.git"
-rev = "21c1e85e47a8fc288365c5e0c475ee16daa73d17"
+rev = "ac8c67a4c4f75590f2bc8aafe09e4dc48d20083d"
 
 [source.rust]
 module_docs = "required"
