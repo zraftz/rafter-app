@@ -1,16 +1,12 @@
-//! The fixture every service test binary is written against.
-//!
-//! Shared key-value state machine, group and driver builders, scripted
-//! runtimes, and polling helpers for the service tests.
+//! Shared state machine, scripted runtimes, and driver fixtures.
 
 #![allow(dead_code, unused_imports)]
 
-/// A replica whose two membership facts a test moves by hand.
 pub(crate) mod scripted;
-/// The transport, validator, and cluster the transport-driver suites share.
 pub(crate) mod transport;
 
 use std::{
+    cell::Cell,
     cmp::min,
     collections::BTreeMap,
     fmt,
@@ -177,10 +173,10 @@ pub(crate) fn numbered_group_with_app(
     RaftGroup::new(group_id, NodeId(id), raft, app)
 }
 
-/// A failure injected by, or detected in, the service test fake.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum KvStateMachineError {
     Apply,
+    AppliedIndex,
     Encode,
     MalformedCommand,
     ReadBarrierUnsatisfied,
@@ -190,6 +186,7 @@ impl fmt::Display for KvStateMachineError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Apply => "apply failed",
+            Self::AppliedIndex => "applied index probe failed",
             Self::Encode => "encode failed",
             Self::MalformedCommand => "malformed command payload",
             Self::ReadBarrierUnsatisfied => "read barrier has not been reached",
@@ -205,6 +202,8 @@ pub(crate) struct KvStateMachine {
     pub(crate) values: BTreeMap<String, String>,
     pub(crate) fail_apply: bool,
     pub(crate) fail_encode: bool,
+    // Fail once at this index after the indicated number of successful probes.
+    pub(crate) applied_index_failure: Cell<Option<(LogIndex, u8)>>,
 }
 
 impl ReplicatedStateMachine for KvStateMachine {
@@ -214,13 +213,20 @@ impl ReplicatedStateMachine for KvStateMachine {
     type QueryResult = Option<String>;
     type Error = KvStateMachineError;
 
-    /// Declared `Unsupported`: this state machine has no snapshot
-    /// representation, so it inherits the trait's provided bodies rather than
-    /// answering a question it cannot answer. A group over it refuses a
-    /// Raft-driven install before the state machine is touched.
     const SNAPSHOT_SUPPORT: SnapshotSupport = SnapshotSupport::Unsupported;
 
     fn applied_index(&self) -> Result<LogIndex, Self::Error> {
+        if let Some((index, reads)) = self
+            .applied_index_failure
+            .get()
+            .filter(|(index, _)| *index == self.applied_index)
+        {
+            self.applied_index_failure
+                .set(reads.checked_sub(1).map(|remaining| (index, remaining)));
+            if reads == 0 {
+                return Err(KvStateMachineError::AppliedIndex);
+            }
+        }
         Ok(self.applied_index)
     }
 
@@ -638,13 +644,7 @@ pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
     }
 }
 
-/// The committed membership a recovered record calls live.
-///
-/// A record's current state is one value — a position and the membership
-/// observed there — so reading the membership out is one hop rather than a
-/// field. Shared because four suites ask the same question, and because writing
-/// it inline in each invites a fifth to read the position and the membership
-/// from different records.
+/// Reads the committed membership from a recovered record.
 pub(crate) fn live_of<G>(
     checkpoint: &rafter_service::PeerControlPlaneCheckpoint<G>,
 ) -> std::collections::BTreeSet<NodeId> {

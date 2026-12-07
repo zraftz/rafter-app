@@ -190,7 +190,7 @@ where
         // The drain runs whichever way the read went, for the reason
         // `attempt_read` gives: a poison captured during the call hands this
         // driver waiters it must resolve, and this read owns none of them.
-        self.drain_poisoned_waiters();
+        self.drain_group_waiters();
         self.publish_metrics();
         answered
     }

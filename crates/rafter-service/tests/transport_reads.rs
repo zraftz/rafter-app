@@ -10,12 +10,17 @@
 
 mod support;
 
-use rafter_service::{DriverUnavailableReason, ReadOptions, TransportDriverOptions};
+use std::{cell::Cell, collections::BTreeMap};
+
+use rafter_runtime::RaftRuntimeError;
+use rafter_service::{
+    AuthenticatedPeerEnvelope, DriverUnavailableReason, ReadOptions, TransportDriverOptions,
+};
 use support::transport::*;
 use support::*;
 
 /// A key this replica has applied, written through the leader and settled.
-fn applied_cluster() -> std::collections::BTreeMap<NodeId, (Driver, QueueTransport)> {
+fn applied_cluster() -> BTreeMap<NodeId, (Driver, QueueTransport)> {
     let nodes = cluster(&[1, 2]);
     elect(&nodes, NodeId(1));
     let handle = nodes[&NodeId(1)].0.handle();
@@ -253,4 +258,80 @@ fn both_drivers_answer_a_local_read_the_same_way() {
         transport_receipt.proof.is_none(),
         "neither submits a read-index round, so neither produces a proof"
     );
+}
+
+#[test]
+fn a_failed_readiness_probe_preserves_the_committed_write_receipt() {
+    let index = LogIndex(2);
+    let (leader, leader_transport) = driver_over_app(
+        1,
+        &[2],
+        KvStateMachine {
+            applied_index_failure: Cell::new(Some((index, 1))),
+            ..KvStateMachine::default()
+        },
+    );
+    let nodes = BTreeMap::from([
+        (NodeId(1), (leader.clone(), leader_transport)),
+        (NodeId(2), driver_for(2, &[1])),
+    ]);
+    elect(&nodes, NodeId(1));
+
+    let handle = leader.handle();
+    let mut read = Box::pin(handle.read_with_options(
+        "alpha".to_owned(),
+        ReadConsistency::Linearizable,
+        ReadOptions::default().with_min_applied_index(index),
+    ));
+    assert!(start(&mut read).is_none());
+    settle(&nodes);
+    assert!(poll_once(&mut read).is_none());
+
+    let mut write = Box::pin(handle.write(("alpha".to_owned(), "one".to_owned())));
+    assert!(start(&mut write).is_none());
+    exchange(&nodes);
+    let ack = nodes[&NodeId(2)]
+        .1
+        .take_deliverable()
+        .into_iter()
+        .find(|envelope| matches!(&envelope.message, Message::AppendEntriesResponse(response) if response.match_index == index && response.success))
+        .expect("the follower acknowledged the new entry");
+    let failure = leader
+        .deliver(AuthenticatedPeerEnvelope {
+            group_id: ack.group_id,
+            authenticated_peer: Principal::for_node(ack.from),
+            raft_from: ack.from,
+            raft_to: ack.to,
+            message: ack.message,
+        })
+        .expect_err("the applied index probe after application fails once");
+    assert!(matches!(
+        failure,
+        ManagedDriverError::Group { cause }
+            if matches!(cause.downcast_ref::<GroupError<KvStateMachineError, RaftRuntimeError>>(),
+                Some(GroupError::StateMachine { operation: StateMachineOperation::AppliedIndex, .. }))
+    ));
+    assert!(leader
+        .with_group(|group| matches!(
+            group.fatal_state(),
+            rafter_app::group::GroupFatalState::Healthy
+        ))
+        .expect("the driver still holds the group"));
+
+    let receipt = poll_once(&mut write)
+        .expect("the write waiter resolved even though the step returned an error")
+        .expect("the applied write has a successful receipt");
+    assert_eq!(receipt.index, index);
+    assert!(leader.pending_writes().is_empty());
+
+    leader
+        .tick()
+        .expect("retry read readiness on the next step");
+    leader
+        .drive_pending_reads()
+        .expect("serve the granted read");
+    let receipt = poll_once(&mut read)
+        .expect("the read waiter resolved")
+        .expect("the later probe succeeds");
+    assert_eq!(receipt.result, Some("one".to_owned()));
 }

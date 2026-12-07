@@ -27,11 +27,11 @@ use super::*;
 /// outcome or the configured drive bound. There is no separate tick loop and
 /// no re-adoption: the constructor builds a whole cluster rather than
 /// installing one node.
-pub struct InMemoryRaftDriver<G, A, R> {
+pub struct InMemoryRaftDriver<G, A: ReplicatedStateMachine, R> {
     pub(super) inner: Arc<Mutex<InMemoryRaftState<G, A, R>>>,
 }
 
-impl<G, A, R> Clone for InMemoryRaftDriver<G, A, R> {
+impl<G, A: ReplicatedStateMachine, R> Clone for InMemoryRaftDriver<G, A, R> {
     fn clone(&self) -> Self {
         Self {
             inner: self.inner.clone(),
@@ -39,7 +39,7 @@ impl<G, A, R> Clone for InMemoryRaftDriver<G, A, R> {
     }
 }
 
-impl<G, A, R> Debug for InMemoryRaftDriver<G, A, R> {
+impl<G, A: ReplicatedStateMachine, R> Debug for InMemoryRaftDriver<G, A, R> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("InMemoryRaftDriver")

@@ -11,7 +11,7 @@
 )]
 
 use super::batch_outcome::{
-    complete_unresolved_writes, finish_write_batch, observe_batch_report, repeat_write_error,
+    complete_unresolved_writes, finish_write_batch, observe_batch_events, repeat_write_error,
     with_observed_fate, write_batch_complete,
 };
 use super::proposal_outcome::write_unknown_outcome;
@@ -80,7 +80,7 @@ where
             Err(error) => return self.finish_failed_write_batch(states, error),
         };
 
-        observe_batch_report(&mut states, &report);
+        observe_batch_events(&mut states, &report.proposal_events);
         self.route_report(report);
         if write_batch_complete(&states) {
             self.publish_primary_metrics();
@@ -91,7 +91,7 @@ where
             let dispatched = match self.dispatch_one() {
                 Ok(dispatched) => dispatched,
                 Err(error) => {
-                    let poisoned = self.poisoned_write_errors_from_primary_batch(&states);
+                    let poisoned = self.reconcile_failed_primary_write_batch(&mut states);
                     // Entries with no observed append are the ones this error
                     // describes, and for them the refusal was observed.
                     let write_error = error.into_write_error(WriteFate::NotAppended);
@@ -116,7 +116,7 @@ where
                 }
             };
             if let Some(report) = dispatched {
-                observe_batch_report(&mut states, &report);
+                observe_batch_events(&mut states, &report.proposal_events);
                 self.route_report(report);
                 if write_batch_complete(&states) {
                     self.publish_primary_metrics();
@@ -173,7 +173,7 @@ where
         mut states: Vec<BatchWriteState<A::CommandResult>>,
         error: GroupError<A::Error, R::Error>,
     ) -> Vec<Result<WriteReceipt<A::CommandResult>, WriteError>> {
-        let poisoned = self.poisoned_write_errors_from_primary_batch(&states);
+        let poisoned = self.reconcile_failed_primary_write_batch(&mut states);
         if poisoned.is_empty() {
             // One failure, one error, but a fate per entry: `saw_local_append`
             // is the observation, and it can differ across a batch.
@@ -199,13 +199,14 @@ where
         finish_write_batch(states)
     }
 
-    fn poisoned_write_errors_from_primary_batch<T>(
+    fn reconcile_failed_primary_write_batch(
         &mut self,
-        states: &[BatchWriteState<T>],
+        states: &mut [BatchWriteState<A::CommandResult>],
     ) -> BTreeMap<LocalProposalId, WriteError> {
         let Some(group) = self.groups.get_mut(&self.primary_node_id) else {
             return BTreeMap::new();
         };
+        observe_batch_events(states, &group.drain_proposal_events());
         if !group.poisoned_waiters().proposals.iter().any(|(id, _)| {
             states
                 .iter()

@@ -113,6 +113,7 @@ where
             Ok(outcome) => outcome,
             Err(error) => {
                 self.restore_membership_report_mark(mark, &report);
+                self.deferred_proposal_events.0 = report.proposal_events;
                 return Err(error);
             }
         };

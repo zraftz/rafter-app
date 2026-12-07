@@ -9,7 +9,7 @@ use super::{
     ApplyResult, BTreeMap, ClientRequestId, CompletedQueryRead, ErrorCause, GroupFatalState,
     LeadershipTransferEvent, LocalProposalId, LogIndex, MembershipEvent, MembershipReportMark,
     NodeId, PeerEnvelope, PendingQueryRead, PendingRead, PoisonedWaiters, ProposalEvent,
-    RaftGroupMetrics, ReadEvent, ReadId, SnapshotEvent,
+    RaftGroupMetrics, ReadEvent, ReadId, ReplicatedStateMachine, SnapshotEvent,
 };
 
 /// Synchronous driver for one local Raft node and one replicated state machine.
@@ -18,13 +18,14 @@ use super::{
 /// machine, pending local waiters, and local ID watermarks. It is intentionally
 /// not `Clone`; drive exactly one instance for a given local node.
 #[derive(Debug)]
-pub struct RaftGroup<G, A, R> {
+pub struct RaftGroup<G, A: ReplicatedStateMachine, R> {
     pub(super) group_id: G,
     pub(super) node_id: NodeId,
     pub(super) raft: R,
     pub(super) app: A,
     pub(super) pending_proposals: BTreeMap<LocalProposalId, Option<ClientRequestId>>,
     pub(super) last_seen_local_proposal_id: Option<LocalProposalId>,
+    pub(super) deferred_proposal_events: DeferredProposalEvents<A::CommandResult>,
     pub(super) pending_reads: BTreeMap<ReadId, PendingRead>,
     pub(super) pending_query_reads: BTreeMap<ReadId, PendingQueryRead>,
     pub(super) completed_query_reads: BTreeMap<ReadId, CompletedQueryRead<G>>,
@@ -62,6 +63,19 @@ pub struct RaftGroup<G, A, R> {
     /// is not an event: a replica reopened over a log that already holds a
     /// three-node configuration has moved through nothing.
     pub(super) reported_membership: MembershipReportMark,
+}
+
+/// Proposal events from an interrupted report. Command results need not be
+/// printable for their containing group to implement `Debug`.
+pub(super) struct DeferredProposalEvents<R>(pub(super) Vec<ProposalEvent<R>>);
+
+impl<R> std::fmt::Debug for DeferredProposalEvents<R> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DeferredProposalEvents")
+            .field("count", &self.0.len())
+            .finish()
+    }
 }
 
 /// Controls which observability fields are materialized in a group step report.
@@ -108,10 +122,8 @@ impl Default for StepReportOptions {
 /// durable — the runtime discharges its persistence obligation before releasing
 /// any output, so a report exists only for effects that are safe to release.
 ///
-/// One list is *stateful* and the rest are per-step: see `membership_events`,
-/// which carries whatever the group has moved through and not yet handed back,
-/// so a failed step's transitions arrive on the next report rather than being
-/// lost with it.
+/// Membership and proposal events can also carry transitions from a failed
+/// step. The corresponding drain methods expose them before another step.
 ///
 /// The lists are in the order the step produced them, and that order is
 /// load-bearing across `snapshot_events` and `peer_messages` in particular; do
@@ -128,14 +140,15 @@ pub struct GroupStepReport<G, R> {
     pub peer_messages: Vec<PeerEnvelope<G>>,
     /// Results the state machine returned from applying committed entries.
     ///
-    /// An entry reaching this list has committed and applied. This is the only
-    /// list that proves a write took effect.
+    /// Each result represents a committed entry the state machine applied,
+    /// including entries without a local proposal waiter.
     pub applied: Vec<ApplyResult<R>>,
     /// Lifecycle transitions for locally submitted proposals.
     ///
     /// A caller correlating client futures matches on `local_proposal_id`.
     /// `Appended` is not success: it says the entry reached the local log, not
-    /// that it committed.
+    /// that it committed. If a step fails, take its already recorded events
+    /// with [`RaftGroup::drain_proposal_events`].
     pub proposal_events: Vec<ProposalEvent<R>>,
     /// Lifecycle transitions for read barriers.
     ///

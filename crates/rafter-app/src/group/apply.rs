@@ -11,6 +11,14 @@ use super::{
     ReplicatedStateMachine, SharedPayload, StateMachineOperation, Term,
 };
 
+/// Snapshot boundary required before applying a run of entries.
+pub(super) enum ApplySnapshotFloor {
+    Required(LogIndex),
+    /// The next output installs this boundary. With no earlier boundary
+    /// supplied, a contiguous start proves the run cannot skip a prefix.
+    BeforeInstall(LogIndex),
+}
+
 impl<G, A, R> RaftGroup<G, A, R>
 where
     G: Clone + Ord + Debug + Send + Sync + 'static,
@@ -41,13 +49,14 @@ where
     pub(super) fn apply_entries(
         &mut self,
         entries: Vec<ApplyEntry<A::Command>>,
+        snapshot_floor: ApplySnapshotFloor,
         report: &mut GroupStepReport<G, A::CommandResult>,
     ) -> GroupResult<A, R, ()> {
         if entries.is_empty() {
             return Ok(());
         }
 
-        self.validate_apply_floor(&entries)?;
+        self.validate_apply_floor(&entries, snapshot_floor)?;
 
         let expected_metadata = entries
             .iter()
@@ -123,6 +132,7 @@ where
     pub(super) fn validate_apply_floor(
         &mut self,
         entries: &[ApplyEntry<A::Command>],
+        snapshot_floor: ApplySnapshotFloor,
     ) -> GroupResult<A, R, ()> {
         let app_applied_index = self.app_applied_index()?;
         let group_applied_index = self.last_applied_index;
@@ -139,7 +149,13 @@ where
             });
         }
 
-        self.reject_if_snapshot_restore_required(app_applied_index, entries)?;
+        if let Some(entry) = entries.first() {
+            self.reject_if_snapshot_restore_required(
+                app_applied_index,
+                entry.index,
+                snapshot_floor,
+            )?;
+        }
 
         if let Some(entry) = entries
             .iter()
@@ -237,11 +253,9 @@ where
     ///
     /// Tolerating the transient is not the same as letting anything through
     /// it. A committed application entry aimed at a state machine still short
-    /// of the boundary is refused on every apply path, with
-    /// [`crate::error::GroupError::SnapshotRestoreRequired`] and without
-    /// poison — see `reject_if_snapshot_restore_required`. Nothing escapes in
-    /// the meantime either: a replica that never restores cannot step,
-    /// propose, or read.
+    /// of its required boundary is refused with
+    /// [`crate::error::GroupError::SnapshotRestoreRequired`]. A replica that
+    /// never restores cannot step, propose, or read.
     ///
     /// [`RaftGroup::metrics`] takes no verdict either. It reports
     /// `applied_index` and `snapshot_index` side by side, which is the

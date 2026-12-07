@@ -4,6 +4,7 @@
 //! from. The aliases beside them spell the group's fallible-result shapes
 //! once, so every sibling names a runtime and a state machine the same way.
 
+use super::state::DeferredProposalEvents;
 use super::{
     ApplyEntry, BTreeMap, GroupError, GroupFatalState, GroupStepReport, LogIndex,
     MembershipReportMark, NodeId, PersistedRaftRuntime, PoisonedWaiters, ProposalBatchBeginReport,
@@ -38,7 +39,7 @@ pub(super) type ReadReportResult<G, A, R> = GroupResult<
 pub(super) type ApplyEntryResult<A, R> =
     GroupResult<A, R, ApplyEntry<<A as ReplicatedStateMachine>::Command>>;
 
-impl<G, A, R> RaftGroup<G, A, R> {
+impl<G, A: ReplicatedStateMachine, R> RaftGroup<G, A, R> {
     /// Creates a group with an empty local applied floor.
     ///
     /// Restart paths should prefer [`RaftGroup::with_applied_index`] and pass
@@ -208,6 +209,7 @@ impl<G, A, R> RaftGroup<G, A, R> {
             app,
             pending_proposals: BTreeMap::new(),
             last_seen_local_proposal_id: None,
+            deferred_proposal_events: DeferredProposalEvents(Vec::new()),
             pending_reads: BTreeMap::new(),
             pending_query_reads: BTreeMap::new(),
             completed_query_reads: BTreeMap::new(),

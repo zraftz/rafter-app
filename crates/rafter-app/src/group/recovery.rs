@@ -8,9 +8,10 @@
 //! than payload bytes. This module is where the group, which holds both halves,
 //! pays the obligation that raise creates.
 
+use super::apply::ApplySnapshotFloor;
 use super::{
-    ApplyEntry, Debug, GroupError, GroupResult, LogIndex, PersistedRaftRuntime, RaftGroup,
-    RaftOutput, RaftSnapshot, ReplicatedStateMachine, StepReportOptions, StepReportResult,
+    Debug, GroupError, GroupResult, LogIndex, PersistedRaftRuntime, RaftGroup, RaftOutput,
+    RaftSnapshot, ReplicatedStateMachine, StepReportOptions, StepReportResult,
 };
 
 impl<G, A, R> RaftGroup<G, A, R>
@@ -82,7 +83,7 @@ where
             None => outputs,
             Some(snapshot) => install_ahead_of(snapshot, outputs),
         };
-        self.apply_outputs(outputs, false, StepReportOptions::default())
+        self.apply_outputs(outputs, false, StepReportOptions::default(), None)
     }
 
     /// The snapshot this recovery must install before it applies `outputs`, if
@@ -118,43 +119,57 @@ where
         Ok(Some(snapshot))
     }
 
-    /// Refuses a committed application entry aimed at a state machine that has
-    /// not installed the snapshot underneath it.
-    ///
-    /// **The structural half of the fix, and it is unconditional on purpose.**
-    /// This runs on every path that applies committed entries — the raw output
-    /// pump, an ordinary step, and the recovery operation alike — so there is
-    /// no argument, flag, or call order that reaches `apply_batch` while the
-    /// gap is open. [`RaftGroup::apply_recovery_outputs`] does not skip it; it
-    /// closes the gap first and then passes.
-    ///
-    /// It is checked after the group's own floor comparison and before the
-    /// already-applied comparison, which is a statement about what each of the
-    /// three means. The two around it are verdicts on a state machine that
-    /// contradicts itself, and they poison. This one is a repair that has not
-    /// happened yet, so it refuses without poisoning — and it is unreachable
-    /// together with either of them in a real restart, where the group's floor
-    /// is read from the state machine and the suffix starts above the boundary.
-    ///
-    /// Nothing here reads or writes the application beyond the applied index
-    /// the caller already read, so a refusal leaves durable application state
-    /// exactly as the process found it.
-    pub(super) fn reject_if_snapshot_restore_required(
+    /// Refuses an unproven prefix before consuming any outputs from a raw batch.
+    pub(super) fn preflight_snapshot_prefix(
         &mut self,
-        app_applied_index: LogIndex,
-        entries: &[ApplyEntry<A::Command>],
+        outputs: &[RaftOutput],
+        previous_snapshot_index: Option<LogIndex>,
     ) -> GroupResult<A, R, ()> {
-        let snapshot_index = self.raft.snapshot_index();
+        let mut first_entry = None;
+        for output in outputs {
+            match output {
+                RaftOutput::Apply { index, .. } => {
+                    first_entry.get_or_insert(*index);
+                }
+                RaftOutput::ApplySnapshot { snapshot } => {
+                    if let Some(entry_index) = first_entry {
+                        let floor = self.snapshot_floor_before_install(
+                            entry_index,
+                            snapshot.metadata.last_included_index,
+                            previous_snapshot_index,
+                        );
+                        let applied = self.app_applied_index()?;
+                        self.reject_if_snapshot_restore_required(applied, entry_index, floor)?;
+                    }
+                    break;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks the runtime boundary before an apply can advance application state.
+    pub(super) fn reject_if_snapshot_restore_required(
+        &self,
+        app_applied_index: LogIndex,
+        entry_index: LogIndex,
+        snapshot_floor: ApplySnapshotFloor,
+    ) -> GroupResult<A, R, ()> {
+        let (snapshot_index, before_install) = match snapshot_floor {
+            ApplySnapshotFloor::Required(index) => (index, false),
+            ApplySnapshotFloor::BeforeInstall(index) => (index, true),
+        };
         if app_applied_index >= snapshot_index {
             return Ok(());
         }
-        let Some(entry) = entries.iter().min_by_key(|entry| entry.index) else {
+        if before_install && entry_index == app_applied_index.next() {
             return Ok(());
-        };
+        }
         Err(GroupError::SnapshotRestoreRequired {
             app_applied_index,
             snapshot_index,
-            entry_index: entry.index,
+            entry_index,
         })
     }
 }
@@ -184,11 +199,7 @@ fn installs_through(outputs: &[RaftOutput], boundary: LogIndex) -> bool {
 
 /// Puts the install in front of the suffix.
 ///
-/// The pump would install first from anywhere in the vector — it handles
-/// [`RaftOutput::ApplySnapshot`] as it walks and holds
-/// [`RaftOutput::Apply`] back until the walk finishes — so this position is
-/// the intent made visible rather than the mechanism. A reader of the routed
-/// report sees the same order the operation promises.
+/// Recovery installs before replaying entries from the retained suffix.
 fn install_ahead_of(snapshot: RaftSnapshot, outputs: Vec<RaftOutput>) -> Vec<RaftOutput> {
     let mut restored = Vec::with_capacity(outputs.len() + 1);
     restored.push(RaftOutput::ApplySnapshot { snapshot });

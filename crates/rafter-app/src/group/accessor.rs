@@ -6,10 +6,10 @@
 
 use super::{
     ErrorCause, GroupFatalState, LocalProposalId, NodeId, PersistedRaftRuntime, PoisonedWaiters,
-    RaftGroup, ReadId,
+    ProposalEvent, RaftGroup, ReadId, ReplicatedStateMachine,
 };
 
-impl<G, A, R> RaftGroup<G, A, R> {
+impl<G, A: ReplicatedStateMachine, R> RaftGroup<G, A, R> {
     /// Returns this group's caller-defined group ID.
     #[must_use]
     pub fn group_id(&self) -> &G {
@@ -93,6 +93,16 @@ impl<G, A, R> RaftGroup<G, A, R> {
     #[must_use]
     pub fn runtime(&self) -> &R {
         &self.raft
+    }
+
+    /// Drains proposal events recorded before a step returned an error.
+    ///
+    /// A managed driver should route these before resolving poisoned waiters.
+    /// Undrained events also arrive in the next successful step report. Drain
+    /// before calling an outcome-only helper, which discards its own report.
+    #[must_use]
+    pub fn drain_proposal_events(&mut self) -> Vec<ProposalEvent<A::CommandResult>> {
+        std::mem::take(&mut self.deferred_proposal_events.0)
     }
 
     /// Returns waiters that were drained when the group entered poison.

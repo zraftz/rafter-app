@@ -46,7 +46,7 @@ fn assert_observed_unknown_reason(
 }
 
 #[test]
-fn observe_batch_report_maps_batch_events_without_per_state_scans() {
+fn observe_batch_events_maps_batch_events_without_per_state_scans() {
     let client_request_id = rafter_app::proposal::ClientRequestId {
         client_id: 7,
         sequence: 9,
@@ -100,7 +100,7 @@ fn observe_batch_report_maps_batch_events_without_per_state_scans() {
         metrics: None,
     };
 
-    observe_batch_report(&mut states, &report);
+    observe_batch_events(&mut states, &report.proposal_events);
 
     assert!(states[0].saw_local_append);
     assert!(
@@ -131,7 +131,7 @@ fn observe_batch_report_maps_batch_events_without_per_state_scans() {
 }
 
 #[test]
-fn observe_batch_report_uses_the_leader_hint_carried_by_the_rejection_event() {
+fn observe_batch_events_uses_the_leader_hint_carried_by_the_rejection_event() {
     let mut states: Vec<BatchWriteState<()>> = vec![BatchWriteState {
         local_proposal_id: LocalProposalId(7),
         options: WriteOptions::default(),
@@ -160,7 +160,7 @@ fn observe_batch_report_uses_the_leader_hint_carried_by_the_rejection_event() {
         metrics: None,
     };
 
-    observe_batch_report(&mut states, &report);
+    observe_batch_events(&mut states, &report.proposal_events);
 
     assert!(
         matches!(

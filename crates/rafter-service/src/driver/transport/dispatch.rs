@@ -28,7 +28,8 @@ where
     T: RaftTransport<G>,
     V: AuthenticatedPeerValidator<G, T::PeerPrincipal> + Send + Sync + 'static,
 {
-    /// Resolves every waiter the group handed over when it poisoned.
+    /// Routes proposal events left by failed steps, then resolves any
+    /// remaining waiters the group handed over when it poisoned.
     ///
     /// A poison is not an event stream. `RaftGroup::enter_poisoned` moves every
     /// pending proposal and every reserved read out of the group's live tables
@@ -41,7 +42,15 @@ where
     /// reopened over that log can still commit it. Reads resolve as poisoned,
     /// which is the whole truth about them — a barrier the group dropped
     /// produces no answer, ever.
-    pub(super) fn drain_poisoned_waiters(&mut self) {
+    pub(super) fn drain_group_waiters(&mut self) {
+        let events = self
+            .group
+            .as_mut()
+            .map_or_else(Vec::new, RaftGroup::drain_proposal_events);
+        for event in &events {
+            self.observe_proposal_event(event);
+        }
+
         let Some(group) = self.group.as_mut() else {
             return;
         };

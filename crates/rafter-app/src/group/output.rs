@@ -5,6 +5,7 @@
 //! its membership delta rather than losing it. Nothing here delivers or
 //! retries: routing the collected messages and chunks is the caller's work.
 
+use super::apply::ApplySnapshotFloor;
 use super::{
     ApplyEntry, Debug, GrantedReadIndex, GroupResult, GroupStepReport, LeadershipTransferEvent,
     LocalProposalId, LogIndex, Message, NodeId, PeerEnvelope, PersistedRaftRuntime, ProposalEvent,
@@ -31,55 +32,76 @@ where
         membership_request: bool,
         options: StepReportOptions,
     ) -> StepReportResult<G, A, R> {
-        self.apply_outputs(outputs, membership_request, options)
+        self.apply_outputs(outputs, membership_request, options, None)
     }
 
-    /// Builds one report: queue the configurations, record, apply, complete
-    /// reads, then report what the membership owes.
-    ///
-    /// The membership derivation runs last and takes no argument, because it
-    /// compares against durable state rather than a pre-step snapshot. Every
-    /// fallible statement above it therefore leaves the delta owed rather than
-    /// consumed, which is what makes a failed step lossless in membership.
-    ///
-    /// **That argument covers the failures below the loop and not the ones
-    /// inside it, which is why the configurations are queued first.** Applying,
-    /// completing reads, and the readiness probe all run after the whole output
-    /// vector has been walked, so the crossing queue is already full when they
-    /// raise. Decoding does not: it runs once per `Apply`, inside the scan, and
-    /// a payload the state machine refuses abandons the rest of the vector where
-    /// it stands. A configuration behind that `Apply` was never visited, so
-    /// nothing queued it and nothing owed it — and the endpoint comparison
-    /// cannot stand in, because a commit that admits an identity and removes it
-    /// again lands on the membership it started from.
-    ///
-    /// The pre-pass is infallible by construction: it matches one variant and
-    /// pushes onto a queue. Nothing in it can fail, so there is no ordering
-    /// question about what it leaves half-done. It also changes no reported
-    /// order — `record_committed_configuration` never wrote into the report,
-    /// only into the queue that `record_membership_changes` drains at the end —
-    /// so this moves *when* the fact becomes owed and nothing else.
+    /// Queues configuration history before applying any fallible outputs.
+    /// Membership changes and completed proposal events must survive a failed
+    /// report.
     pub(super) fn apply_outputs(
         &mut self,
         outputs: Vec<RaftOutput>,
         membership_request: bool,
         options: StepReportOptions,
+        previous_snapshot_index: Option<LogIndex>,
     ) -> StepReportResult<G, A, R> {
         let mut report = GroupStepReport::new(self.group_id.clone());
-        let mut apply_entries = Vec::new();
-
+        report.proposal_events = self.drain_proposal_events();
         self.queue_committed_configurations(&outputs);
-        for output in outputs {
-            self.record_raft_output(output, membership_request, &mut apply_entries, &mut report)?;
+        let applied = self.apply_ordered_outputs(
+            outputs,
+            membership_request,
+            previous_snapshot_index,
+            &mut report,
+        );
+        if let Err(error) = applied {
+            self.deferred_proposal_events.0 = report.proposal_events;
+            return Err(error);
         }
-
-        self.apply_entries(apply_entries, &mut report)?;
-        self.complete_ready_reads(&mut report)?;
         self.record_membership_changes(&mut report);
         if options.include_metrics {
             report.metrics = Some(self.metrics());
         }
         Ok(report)
+    }
+
+    fn apply_ordered_outputs(
+        &mut self,
+        outputs: Vec<RaftOutput>,
+        membership_request: bool,
+        previous_snapshot_index: Option<LogIndex>,
+        report: &mut GroupStepReport<G, A::CommandResult>,
+    ) -> GroupResult<A, R, ()> {
+        let mut apply_entries = Vec::new();
+        for output in outputs {
+            self.record_raft_output(
+                output,
+                membership_request,
+                previous_snapshot_index,
+                &mut apply_entries,
+                report,
+            )?;
+        }
+
+        let snapshot_floor = ApplySnapshotFloor::Required(self.raft.snapshot_index());
+        self.apply_entries(apply_entries, snapshot_floor, report)?;
+        self.complete_ready_reads(report)
+    }
+
+    pub(super) fn snapshot_floor_before_install(
+        &self,
+        entry_index: LogIndex,
+        incoming: LogIndex,
+        previous_snapshot_index: Option<LogIndex>,
+    ) -> ApplySnapshotFloor {
+        let installed = self.raft.snapshot_index();
+        if incoming != installed || entry_index >= installed {
+            return ApplySnapshotFloor::Required(installed);
+        }
+        match previous_snapshot_index {
+            Some(previous) => ApplySnapshotFloor::Required(previous.min(installed)),
+            None => ApplySnapshotFloor::BeforeInstall(installed),
+        }
     }
 
     /// Records a quorum-confirmed read index and resolves its application floor.
@@ -110,6 +132,7 @@ where
         &mut self,
         output: RaftOutput,
         membership_request: bool,
+        previous_snapshot_index: Option<LogIndex>,
         apply_entries: &mut Vec<ApplyEntry<A::Command>>,
         report: &mut GroupStepReport<G, A::CommandResult>,
     ) -> GroupResult<A, R, ()> {
@@ -184,6 +207,18 @@ where
                 self.record_canceled_read(read_id, reason, report);
             }
             RaftOutput::ApplySnapshot { snapshot } => {
+                self.validate_snapshot_output(&snapshot)?;
+                let snapshot_floor = apply_entries.last().map_or(
+                    ApplySnapshotFloor::Required(self.raft.snapshot_index()),
+                    |entry| {
+                        self.snapshot_floor_before_install(
+                            entry.index,
+                            snapshot.metadata.last_included_index,
+                            previous_snapshot_index,
+                        )
+                    },
+                );
+                self.apply_entries(std::mem::take(apply_entries), snapshot_floor, report)?;
                 self.apply_snapshot_output(snapshot, report)?;
             }
             RaftOutput::StageSnapshotChunk { chunk } => {

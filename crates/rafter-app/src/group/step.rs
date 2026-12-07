@@ -5,9 +5,9 @@
 //! beside them for callers that drive the persisted runtime themselves.
 
 use super::{
-    Debug, GroupError, GroupInput, GroupStepReport, LeadershipTransferEvent, MembershipEvent,
-    PersistedRaftRuntime, Proposal, RaftGroup, RaftInput, RaftOutput, ReplicatedStateMachine,
-    StepReportOptions, StepReportResult,
+    Debug, GroupError, GroupInput, GroupStepReport, LeadershipTransferEvent, LogIndex,
+    MembershipEvent, PersistedRaftRuntime, Proposal, RaftGroup, RaftInput, RaftOutput,
+    ReplicatedStateMachine, StepReportOptions, StepReportResult,
 };
 
 impl<G, A, R> RaftGroup<G, A, R>
@@ -166,6 +166,12 @@ where
     /// place. A batch carrying no committed application entry — the shape a
     /// fully compacted replica hands over — is unaffected.
     ///
+    /// For entries before a snapshot in the same batch, the first entry must
+    /// follow the application's applied index directly when the previous
+    /// snapshot boundary is unknown. Use
+    /// [`RaftGroup::apply_raft_batch_outputs`] for a batch with an earlier
+    /// boundary the caller recorded before stepping the runtime.
+    ///
     /// # Errors
     ///
     /// Returns a group error when the group is poisoned, a committed
@@ -175,7 +181,34 @@ where
     /// completed reads cannot be served.
     pub fn apply_raft_outputs(&mut self, outputs: Vec<RaftOutput>) -> StepReportResult<G, A, R> {
         self.reject_if_poisoned()?;
-        self.apply_outputs(outputs, false, StepReportOptions::default())
+        self.preflight_snapshot_prefix(&outputs, None)?;
+        self.apply_outputs(outputs, false, StepReportOptions::default(), None)
+    }
+
+    /// Applies one runtime batch using its starting snapshot boundary.
+    ///
+    /// Read `previous_snapshot_index` from the same runtime immediately before
+    /// stepping the batch. Entries before the returned snapshot use that
+    /// boundary, so intervening no-op or configuration entries may leave gaps
+    /// in their application indexes. Entries after the install use the
+    /// runtime's current boundary.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same group errors as [`RaftGroup::apply_raft_outputs`].
+    pub fn apply_raft_batch_outputs(
+        &mut self,
+        outputs: Vec<RaftOutput>,
+        previous_snapshot_index: LogIndex,
+    ) -> StepReportResult<G, A, R> {
+        self.reject_if_poisoned()?;
+        self.preflight_snapshot_prefix(&outputs, Some(previous_snapshot_index))?;
+        self.apply_outputs(
+            outputs,
+            false,
+            StepReportOptions::default(),
+            Some(previous_snapshot_index),
+        )
     }
 
     /// Reports every membership fact this group has moved through and not yet

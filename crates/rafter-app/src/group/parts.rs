@@ -5,14 +5,15 @@
 //! what makes a rebuild lossless where a fresh constructor over the same
 //! runtime is not.
 
+use super::state::DeferredProposalEvents;
 use super::{
     BTreeMap, ErrorCause, GroupFatalState, LocalProposalId, LogIndex, MembershipReportMark, NodeId,
-    PoisonedWaiters, RaftGroup, ReadId,
+    PoisonedWaiters, ProposalEvent, RaftGroup, ReadId, ReplicatedStateMachine,
 };
 
 /// The reusable pieces of a decomposed [`RaftGroup`].
 #[derive(Debug)]
-pub struct RaftGroupParts<G, A, R> {
+pub struct RaftGroupParts<G, A: ReplicatedStateMachine, R> {
     /// The group ID the retired group served.
     pub group_id: G,
     /// The local node ID the retired group owned.
@@ -56,9 +57,18 @@ pub struct RaftGroupParts<G, A, R> {
     /// wants the fresh-start behaviour uses [`RaftGroup::with_applied_index`]
     /// and drops this.
     pub membership_report_mark: MembershipReportMark,
+    pub(super) deferred_proposal_events: DeferredProposalEvents<A::CommandResult>,
 }
 
-impl<G, A, R> RaftGroup<G, A, R> {
+impl<G, A: ReplicatedStateMachine, R> RaftGroupParts<G, A, R> {
+    /// Drains proposal events left unreported when the group was decomposed.
+    #[must_use]
+    pub fn drain_proposal_events(&mut self) -> Vec<ProposalEvent<A::CommandResult>> {
+        std::mem::take(&mut self.deferred_proposal_events.0)
+    }
+}
+
+impl<G, A: ReplicatedStateMachine, R> RaftGroup<G, A, R> {
     /// Consumes the group and returns the parts a caller can reuse.
     ///
     /// This is the in-process teardown path. An embedder replacing a group —
@@ -125,6 +135,7 @@ impl<G, A, R> RaftGroup<G, A, R> {
             poison_cause: self.poison_cause,
             poisoned_waiters: self.poisoned_waiters,
             membership_report_mark: self.reported_membership,
+            deferred_proposal_events: self.deferred_proposal_events,
         }
     }
 
@@ -164,6 +175,7 @@ impl<G, A, R> RaftGroup<G, A, R> {
             app: parts.state_machine,
             pending_proposals: BTreeMap::new(),
             last_seen_local_proposal_id: parts.local_proposal_id_watermark,
+            deferred_proposal_events: parts.deferred_proposal_events,
             pending_reads: BTreeMap::new(),
             pending_query_reads: BTreeMap::new(),
             completed_query_reads: BTreeMap::new(),

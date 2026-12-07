@@ -23,7 +23,6 @@ where
         snapshot: RaftSnapshot,
         report: &mut GroupStepReport<G, A::CommandResult>,
     ) -> GroupResult<A, R, ()> {
-        self.validate_snapshot_output(&snapshot)?;
         let snapshot_index = snapshot.metadata.last_included_index;
         // The declaration is checked before the payload is built, so a state
         // machine that cannot interpret a snapshot never sees one. An

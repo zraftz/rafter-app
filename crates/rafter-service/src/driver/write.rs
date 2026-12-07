@@ -19,7 +19,7 @@ pub(super) use super::proposal_outcome::{
 
 #[cfg(test)]
 use super::{
-    batch::BatchWriteState, batch_outcome::observe_batch_report,
+    batch::BatchWriteState, batch_outcome::observe_batch_events,
     proposal_outcome::observe_write_report,
 };
 

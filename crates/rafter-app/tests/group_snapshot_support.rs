@@ -10,6 +10,9 @@
 
 mod support;
 
+#[path = "group_snapshot_support/batch.rs"]
+mod batch;
+
 use support::*;
 
 /// A state machine with no snapshot format that records every call it receives.

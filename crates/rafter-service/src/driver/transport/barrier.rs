@@ -84,7 +84,7 @@ where
             Ok(read) => {
                 self.route_report(read.report);
                 self.reconcile_membership();
-                self.drain_poisoned_waiters();
+                self.drain_group_waiters();
                 self.handle_read_outcome(read_id, read.outcome);
             }
             Err(error) => {
@@ -95,7 +95,7 @@ where
                 // handed over keeps the poison's own answer; `resolve_read`
                 // keeps the first outcome either way, and both arms say
                 // `Poisoned`.
-                self.drain_poisoned_waiters();
+                self.drain_group_waiters();
                 self.resolve_read(read_id, Err(read_error_from_group(error)));
             }
         }

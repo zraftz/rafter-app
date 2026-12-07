@@ -14,9 +14,9 @@
 use super::batch::BatchWriteState;
 use super::*;
 
-pub(super) fn observe_batch_report<G, R>(
+pub(super) fn observe_batch_events<R>(
     states: &mut [BatchWriteState<R>],
-    report: &GroupStepReport<G, R>,
+    events: &[ProposalEvent<R>],
 ) where
     R: Clone,
 {
@@ -24,7 +24,7 @@ pub(super) fn observe_batch_report<G, R>(
         .windows(2)
         .all(|window| window[0].local_proposal_id < window[1].local_proposal_id));
 
-    for event in &report.proposal_events {
+    for event in events {
         let Some(local_proposal_id) = proposal_event_local_id(event) else {
             continue;
         };

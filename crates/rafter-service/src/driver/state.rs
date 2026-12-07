@@ -14,7 +14,7 @@
 
 use super::*;
 
-pub(super) struct InMemoryRaftState<G, A, R> {
+pub(super) struct InMemoryRaftState<G, A: ReplicatedStateMachine, R> {
     pub(super) group_id: G,
     pub(super) primary_node_id: NodeId,
     pub(super) groups: BTreeMap<NodeId, RaftGroup<G, A, R>>,

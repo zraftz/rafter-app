@@ -66,7 +66,7 @@ where
             Err(error) => Err(StepFailure::Group(error)),
         };
         self.reconcile_membership();
-        self.drain_poisoned_waiters();
+        self.drain_group_waiters();
         self.publish_metrics();
         result
     }
@@ -154,7 +154,7 @@ where
             Err(error) => Err(StepFailure::Group(error)),
         };
         self.reconcile_membership();
-        self.drain_poisoned_waiters();
+        self.drain_group_waiters();
         self.publish_metrics();
         result
     }
@@ -196,7 +196,7 @@ where
             }),
         };
         self.reconcile_membership();
-        self.drain_poisoned_waiters();
+        self.drain_group_waiters();
         self.publish_metrics();
         result
     }
