@@ -38,6 +38,7 @@ mod error;
 mod handover;
 mod health;
 mod install;
+mod maintenance;
 mod merge;
 mod observation;
 mod policy;

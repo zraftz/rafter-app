@@ -259,5 +259,6 @@ where
     /// so a caller records the epoch it last persisted *for this driver* and
     /// compares against that.
     pub(super) checkpoint_epoch: u64,
+    pub(super) draining: bool,
     pub(super) shutting_down: bool,
 }

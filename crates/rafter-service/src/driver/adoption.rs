@@ -137,6 +137,7 @@ where
                 next_read_id,
                 routed_read_outcome: None,
                 max_drive_steps: 1024,
+                draining: false,
                 shutting_down: false,
             })),
         })

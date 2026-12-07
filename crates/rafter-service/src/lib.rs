@@ -24,6 +24,7 @@ pub mod driver;
 pub mod error;
 /// User-facing handle for writes, reads, membership, and metrics.
 pub mod handle;
+mod maintenance;
 /// Managed membership controller and planned-change types.
 pub mod membership;
 /// Transport trait plus inbound peer validation.
@@ -50,6 +51,7 @@ pub use error::{
     TransferLeadershipErrorKind, UnknownOutcomeReason, WriteError, WriteErrorKind, WriteFate,
 };
 pub use handle::RaftHandle;
+pub use maintenance::{DrainError, DrainStatus};
 pub use membership::{MembershipController, PlannedMembershipChange};
 pub use rafter_app::read::ReadConsistency;
 pub use transport::{

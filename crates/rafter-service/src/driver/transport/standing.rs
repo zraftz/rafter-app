@@ -147,35 +147,15 @@ where
                 node_id: self.node_id,
             };
         }
-        DriverServiceState::Serving
+        if self.draining {
+            DriverServiceState::Draining
+        } else {
+            DriverServiceState::Serving
+        }
     }
 
-    /// Refuses a client operation this driver's own state says it must not
-    /// start.
-    ///
-    /// Every refusal is a `NotAppended`-shaped fact: nothing was proposed, so
-    /// nothing is in flight to be uncertain about. None is reported as a group
-    /// failure, because the group is fine — what is wrong is this replica's
-    /// standing in the cluster, its link layer's, or this driver's own.
+    /// Refuses a new client operation based on this driver's service state.
     pub(super) fn reject_if_not_serving(&self) -> Result<(), DriverUnavailableReason> {
-        match self.service_state() {
-            DriverServiceState::Serving => Ok(()),
-            DriverServiceState::Decommissioned { .. } => {
-                Err(DriverUnavailableReason::Decommissioned)
-            }
-            DriverServiceState::NotMember { .. } => Err(DriverUnavailableReason::NotMember),
-            DriverServiceState::ContradictoryCurrentState { .. } => {
-                Err(DriverUnavailableReason::ContradictoryCurrentState)
-            }
-            DriverServiceState::ContradictoryTransitionPredecessor { .. } => {
-                Err(DriverUnavailableReason::ContradictoryTransitionPredecessor)
-            }
-            DriverServiceState::Released => Err(DriverUnavailableReason::Released),
-            // Every client surface refuses shutdown ahead of this call with its
-            // own older variant, so this arm is the projection staying total
-            // rather than a path a client reaches; see
-            // [`DriverUnavailableReason::ShuttingDown`].
-            DriverServiceState::ShuttingDown => Err(DriverUnavailableReason::ShuttingDown),
-        }
+        DriverUnavailableReason::from_service_state(self.service_state()).map_or(Ok(()), Err)
     }
 }

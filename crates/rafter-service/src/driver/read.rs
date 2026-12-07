@@ -34,6 +34,11 @@ where
         options: ReadOptions,
     ) -> ManagedQueryResult<G, A, R> {
         self.reject_for_operation(group_id)?;
+        if self.draining {
+            return Err(ManagedOperationError::Read(ReadError::Unavailable {
+                reason: DriverUnavailableReason::Draining,
+            }));
+        }
         let read_id = self.read_id_for_consistency(consistency)?;
         for _ in 0..self.max_drive_steps {
             // Routing may have ended this barrier since the last attempt — a

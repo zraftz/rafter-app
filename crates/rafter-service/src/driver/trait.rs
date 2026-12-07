@@ -14,6 +14,7 @@ use rafter_app::read::ReadConsistency;
 use crate::{
     error::{MetricsError, ReadError, ShutdownError, TransferLeadershipError, WriteError},
     watch::MetricsWatch,
+    DrainError, DrainStatus,
 };
 
 use super::{QueryReceipt, ReadOptions, WriteOptions, WriteReceipt};
@@ -82,6 +83,31 @@ pub trait DriverCommandSender<G, C, Q, R, QR>: Clone + Send + Sync + 'static {
         group_id: G,
         target: NodeId,
     ) -> DriverFuture<Result<(), TransferLeadershipError>>;
+
+    /// Closes client admission and reports tracked work. Existing work and
+    /// protocol processing continue while the driver is drained.
+    ///
+    /// # Errors
+    /// Returns [`DrainError`] for an unsupported sender, wrong group, or shutdown.
+    fn begin_drain(&self, _group_id: &G) -> Result<DrainStatus, DrainError> {
+        Err(DrainError::Unsupported)
+    }
+
+    /// Observes admission and tracked work without changing either.
+    ///
+    /// # Errors
+    /// Returns [`DrainError`] for an unsupported sender, wrong group, or shutdown.
+    fn drain_status(&self, _group_id: &G) -> Result<DrainStatus, DrainError> {
+        Err(DrainError::Unsupported)
+    }
+
+    /// Reopens client admission after planned maintenance was cancelled.
+    ///
+    /// # Errors
+    /// Returns [`DrainError`] for an unsupported sender, wrong group, or shutdown.
+    fn cancel_drain(&self, _group_id: &G) -> Result<DrainStatus, DrainError> {
+        Err(DrainError::Unsupported)
+    }
 
     /// Opens a metrics watch for `group_id`.
     ///
