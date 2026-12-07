@@ -1,13 +1,13 @@
 //! What a failed write proves about the command it carried.
 //!
-//! The fate is the subject: an entry that reached the local log is never
-//! reported as refused whatever category the failure had, a batch reports one
-//! fate per entry rather than one across every entry, and a write naming a group
-//! this driver does not own is refused by identity. An unresolved write names
-//! which reason left it unresolved, because that is what a caller retries on.
+//! An entry can still commit even if its proposing step failed.
+//! The driver reports a fate per entry and explicitly refuses writes
+//! addressed to a group it does not own.
 
 #![allow(clippy::wildcard_imports)]
 
+#[path = "in_memory_write/persistence.rs"]
+mod persistence;
 mod support;
 
 use std::sync::{Arc, Mutex};
@@ -546,12 +546,9 @@ fn a_routing_failure_after_a_local_append_is_not_reported_as_not_appended() {
     );
 }
 
-/// The replacement for a test that pinned a rendered `RaftRuntimeError`
-/// message as an exact string. The fact it always meant to assert — that a
-/// pre-append runtime failure is reported as a runtime failure and could not
-/// have committed — is two typed assertions now.
+/// A runtime failure preserves its cause and leaves write fate unresolved.
 #[test]
-fn a_pre_append_runtime_error_preserves_the_runtime_error_and_reports_not_appended() {
+fn a_proposal_runtime_error_preserves_the_cause_and_reports_unresolved() {
     let driver = scripted_write_driver(ScriptedWriteMode::PreAppendRuntimeError);
     let handle = driver.handle();
 
@@ -571,8 +568,8 @@ fn a_pre_append_runtime_error_preserves_the_runtime_error_and_reports_not_append
     );
     assert_eq!(
         error.fate(),
-        WriteFate::NotAppended,
-        "the driver observed no append, so the command could not have committed"
+        WriteFate::Unresolved,
+        "the runtime error does not prove the proposal was refused"
     );
     assert_eq!(
         handle

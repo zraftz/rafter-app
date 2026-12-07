@@ -2,9 +2,8 @@
 //!
 //! The report carries events for whichever proposals moved, and the batch is
 //! ordered by local proposal ID, so each event finds its entry by search rather
-//! than by a scan per entry. What an entry has observed — an append, a terminal
-//! outcome, nothing yet — is the only thing that decides the fate it is finally
-//! reported with.
+//! than by a scan per entry. Terminal events provide the outcome, and an
+//! observed append establishes that an unresolved write may still commit.
 
 #![allow(
     clippy::wildcard_imports,
@@ -96,28 +95,6 @@ fn proposal_event_local_id<R>(event: &ProposalEvent<R>) -> Option<LocalProposalI
         } => Some(*local_proposal_id),
         _ => None,
     }
-}
-
-/// Restamps a mapped error with the fate the driver observed for one entry.
-///
-/// The category is a property of the failure and is shared across the batch;
-/// the fate is a property of the entry. Variants whose fate follows from the
-/// variant alone are left as the mapper produced them.
-pub(super) fn with_observed_fate(error: &WriteError, saw_local_append: bool) -> WriteError {
-    let observed = if saw_local_append {
-        WriteFate::Unresolved
-    } else {
-        WriteFate::NotAppended
-    };
-    let mut error = error.clone();
-    match &mut error {
-        WriteError::StateMachine { fate, .. }
-        | WriteError::Storage { fate, .. }
-        | WriteError::Transport { fate, .. }
-        | WriteError::Poisoned { fate, .. } => *fate = observed,
-        _ => {}
-    }
-    error
 }
 
 pub(super) fn write_batch_complete<R>(states: &[BatchWriteState<R>]) -> bool {

@@ -12,8 +12,9 @@
 
 use super::batch_outcome::{
     complete_unresolved_writes, finish_write_batch, observe_batch_events, repeat_write_error,
-    with_observed_fate, write_batch_complete,
+    write_batch_complete,
 };
+use super::group_error::write_error_from_failed_proposal;
 use super::proposal_outcome::write_unknown_outcome;
 use super::*;
 
@@ -92,9 +93,7 @@ where
                 Ok(dispatched) => dispatched,
                 Err(error) => {
                     let poisoned = self.reconcile_failed_primary_write_batch(&mut states);
-                    // Entries with no observed append are the ones this error
-                    // describes, and for them the refusal was observed.
-                    let write_error = error.into_write_error(WriteFate::NotAppended);
+                    let write_error = error.into_write_error(WriteFate::Unresolved);
                     complete_unresolved_writes(&mut states, |state| {
                         poisoned
                             .get(&state.local_proposal_id)
@@ -175,12 +174,8 @@ where
     ) -> Vec<Result<WriteReceipt<A::CommandResult>, WriteError>> {
         let poisoned = self.reconcile_failed_primary_write_batch(&mut states);
         if poisoned.is_empty() {
-            // One failure, one error, but a fate per entry: `saw_local_append`
-            // is the observation, and it can differ across a batch.
-            let write_error = write_error_from_group(error, WriteFate::NotAppended);
-            complete_unresolved_writes(&mut states, |state| {
-                with_observed_fate(&write_error, state.saw_local_append)
-            });
+            let write_error = write_error_from_failed_proposal(error);
+            complete_unresolved_writes(&mut states, |_| write_error.clone());
         } else {
             complete_unresolved_writes(&mut states, |state| {
                 poisoned

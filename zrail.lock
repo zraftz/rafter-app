@@ -5,7 +5,7 @@ producer = "0.0.3-rc.8"
 contract_sha256 = "fb38863f7bb5b9ad3f1519942b05ac4006eabac3eed98cf356682dce475e42fb"
 
 [analysis]
-inventory_sha256 = "2500d1c67ccd79f5412cb284b97a347ae99af498c30b2ba7cd1b04290d3efb2a"
+inventory_sha256 = "1f80f92e3536b0c5f993da627f1a1bbf83f7fe56f0de4d745e57c0d98210a541"
 exclusions_sha256 = "558ec057ec16458b06b14492225f2c7fc82945aacba1d6ebd42f6bd7290a43d9"
 cargo_lock_sha256 = "058ee556caa0723c02a6a49a60df8fc2548f071de4844d2334b8bc867f9ac227"
 cargo_features_sha256 = "88645f290ea29e6d276b25d91fe899f6905e1c3518ce54181323670e42b1d487"
@@ -13,11 +13,11 @@ feature_worlds_sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991
 feature_worlds = 0
 packages = 2
 targets = 36
-physical_rust_files = 163
-base_source_contexts = 345
+physical_rust_files = 164
+base_source_contexts = 346
 derived_source_contexts = 0
-source_facts = 99355
-projection_queries = 881595
+source_facts = 99893
+projection_queries = 881613
 projected_facts = 633
 unresolved_bindings = 0
 analyzer_semantics = 6
@@ -225,7 +225,7 @@ value = 628
 [[ratchet]]
 rule = "rust.file-size"
 target = "crates/rafter-service/tests/in_memory_write.rs"
-value = 820
+value = 817
 
 [[ratchet]]
 rule = "rust.file-size"

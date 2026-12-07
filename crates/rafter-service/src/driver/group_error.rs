@@ -13,7 +13,29 @@
 
 use std::error::Error;
 
+use crate::error::StateMachineOperation;
+
 use super::*;
+
+/// Maps a failed proposal step using only refusal paths that precede
+/// submission. A runtime error can suppress its output after appending, so
+/// a missing append event is insufficient to prove a refusal.
+pub(super) fn write_error_from_failed_proposal<E, RE>(error: GroupError<E, RE>) -> WriteError
+where
+    E: Error + Send + Sync + 'static,
+    RE: Error + Send + Sync + 'static,
+{
+    let fate = match &error {
+        GroupError::Poisoned { .. }
+        | GroupError::AppliedIndexBelowSnapshotBoundary { .. }
+        | GroupError::StateMachine {
+            operation: StateMachineOperation::EncodeCommand,
+            ..
+        } => WriteFate::NotAppended,
+        _ => WriteFate::Unresolved,
+    };
+    write_error_from_group(error, fate)
+}
 
 pub(super) fn write_error_from_group<E, RE>(error: GroupError<E, RE>, fate: WriteFate) -> WriteError
 where
