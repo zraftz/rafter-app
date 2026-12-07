@@ -6,11 +6,12 @@ keywords = ["raft", "consensus", "async", "replication", "service"]
 categories = ["asynchronous", "network-programming", "database-implementations"]
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
 rafter.workspace = true
-rafter-app = { path = "../rafter-app", version = "=0.0.2-alpha.1" }
+rafter-app = { path = "../rafter-app" }
 rafter-runtime-api.workspace = true
 
 [dev-dependencies]

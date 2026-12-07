@@ -1,8 +1,7 @@
 //! Fixtures the group scenarios are built from.
 //!
-//! A recording state machine and a scripted runtime that replay fixed outputs,
-//! inject one named fault at a time, and record what they were asked to do, so
-//! each scenario can name the failure it is about rather than arrange one.
+//! The recording state machine and scripted runtime replay outputs, inject
+//! named faults, and record calls for the scenarios to assert against.
 //! Nothing here asserts; the scenario that owns an obligation does that.
 
 #![allow(dead_code, unused_imports)]
@@ -263,7 +262,8 @@ impl KernelRuntime {
         Self {
             node: RaftNode::new(
                 NodeConfig::new(NodeId(id), peers.iter().copied().map(NodeId).collect(), 1)
-                    .expect("test node config is valid"),
+                    .expect("test node config is valid")
+                    .with_election_jitter_ticks(0),
             ),
         }
     }

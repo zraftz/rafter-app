@@ -43,7 +43,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 [[package]]
 name = "rafter"
 version = "0.0.2-alpha.1"
-source = "git+https://github.com/zraftz/rafter.git?rev=cbd84f3c1cb1033f05522ce9036eb699c356e11e#cbd84f3c1cb1033f05522ce9036eb699c356e11e"
+source = "git+https://github.com/zraftz/rafter.git?rev=e6aa7588d1c2570b13a7a555ca9e86292d2909d0#e6aa7588d1c2570b13a7a555ca9e86292d2909d0"
 
 [[package]]
 name = "rafter-app"
@@ -58,12 +58,12 @@ dependencies = [
 [[package]]
 name = "rafter-crc32"
 version = "0.0.2-alpha.1"
-source = "git+https://github.com/zraftz/rafter-runtime.git?rev=25834ad8066762a9c0d6c2e60b6da268bb7f7ab1#25834ad8066762a9c0d6c2e60b6da268bb7f7ab1"
+source = "git+https://github.com/zraftz/rafter-runtime.git?rev=21c1e85e47a8fc288365c5e0c475ee16daa73d17#21c1e85e47a8fc288365c5e0c475ee16daa73d17"
 
 [[package]]
 name = "rafter-runtime"
 version = "0.0.2-alpha.1"
-source = "git+https://github.com/zraftz/rafter-runtime.git?rev=25834ad8066762a9c0d6c2e60b6da268bb7f7ab1#25834ad8066762a9c0d6c2e60b6da268bb7f7ab1"
+source = "git+https://github.com/zraftz/rafter-runtime.git?rev=21c1e85e47a8fc288365c5e0c475ee16daa73d17#21c1e85e47a8fc288365c5e0c475ee16daa73d17"
 dependencies = [
  "rafter",
  "rafter-runtime-api",
@@ -73,7 +73,7 @@ dependencies = [
 [[package]]
 name = "rafter-runtime-api"
 version = "0.0.2-alpha.1"
-source = "git+https://github.com/zraftz/rafter-runtime.git?rev=25834ad8066762a9c0d6c2e60b6da268bb7f7ab1#25834ad8066762a9c0d6c2e60b6da268bb7f7ab1"
+source = "git+https://github.com/zraftz/rafter-runtime.git?rev=21c1e85e47a8fc288365c5e0c475ee16daa73d17#21c1e85e47a8fc288365c5e0c475ee16daa73d17"
 dependencies = [
  "rafter",
 ]
@@ -92,7 +92,7 @@ dependencies = [
 [[package]]
 name = "rafter-storage"
 version = "0.0.2-alpha.1"
-source = "git+https://github.com/zraftz/rafter-runtime.git?rev=25834ad8066762a9c0d6c2e60b6da268bb7f7ab1#25834ad8066762a9c0d6c2e60b6da268bb7f7ab1"
+source = "git+https://github.com/zraftz/rafter-runtime.git?rev=21c1e85e47a8fc288365c5e0c475ee16daa73d17#21c1e85e47a8fc288365c5e0c475ee16daa73d17"
 dependencies = [
  "fs4",
  "rafter",

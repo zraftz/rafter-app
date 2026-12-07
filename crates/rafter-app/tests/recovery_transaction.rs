@@ -1,10 +1,8 @@
 //! The restart transaction, over the real durable stack.
 //!
-//! `gen7_boundary_probe` pins the ordering rule against a scripted runtime,
-//! where the boundary and the suffix are whatever a fixture says they are. This
-//! file pins the same rule against `DurableRaftNode` over in-memory stores,
-//! because the scenario that produced the defect is not a fixture — it is what
-//! the shipped recovery constructor actually hands a caller.
+//! These tests exercise snapshot recovery ordering through
+//! `DurableRaftNode` and its in-memory stores. `gen7_boundary_probe` checks
+//! the same rule using a scripted runtime.
 //!
 //! The shape, which is the crash window between promoting an inbound snapshot
 //! and installing it into the application:
@@ -41,7 +39,9 @@ type Runtime =
     DurableRaftNode<InMemoryRaftHardStateStore, InMemoryRaftLogSegment, InMemoryRaftSnapshotStore>;
 
 fn node_config() -> NodeConfig {
-    NodeConfig::new(NodeId(1), vec![NodeId(2), NodeId(3)], 1).expect("test node config is valid")
+    NodeConfig::new(NodeId(1), vec![NodeId(2), NodeId(3)], 1)
+        .expect("test node config is valid")
+        .with_election_jitter_ticks(0)
 }
 
 fn boundary_snapshot() -> PersistedRaftSnapshot {

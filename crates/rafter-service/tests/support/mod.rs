@@ -1,10 +1,7 @@
 //! The fixture every service test binary is written against.
 //!
-//! One key-value state machine, the group and driver builders over it, the two
-//! scripted runtimes that produce outcomes a real node reaches only by luck, and
-//! the two polling helpers standing in for an async runtime. Shared rather than
-//! repeated, so the suites differ in what they assert and not in what they are
-//! asserting against. Nothing here is a scenario; every one lives in a sibling.
+//! Shared key-value state machine, group and driver builders, scripted
+//! runtimes, and polling helpers for the service tests.
 
 #![allow(dead_code, unused_imports)]
 
@@ -108,7 +105,8 @@ pub(crate) fn group_with_app(
         peers.iter().copied().map(NodeId).collect(),
         election_timeout_ticks,
     )
-    .expect("static Raft config is valid");
+    .expect("static Raft config is valid")
+    .with_election_jitter_ticks(0);
     let raft = DurableRaftNode::new(config, InMemoryRaftHardStateStore::new())
         .expect("in-memory durable node opens");
     RaftGroup::new((), NodeId(id), raft, app)
@@ -172,7 +170,8 @@ pub(crate) fn numbered_group_with_app(
         peers.iter().copied().map(NodeId).collect(),
         election_timeout_ticks,
     )
-    .expect("static Raft config is valid");
+    .expect("static Raft config is valid")
+    .with_election_jitter_ticks(0);
     let raft = DurableRaftNode::new(config, InMemoryRaftHardStateStore::new())
         .expect("in-memory durable node opens");
     RaftGroup::new(group_id, NodeId(id), raft, app)

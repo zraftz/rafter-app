@@ -6,6 +6,7 @@ keywords = ["raft", "consensus", "state-machine", "replication", "embedded"]
 categories = ["algorithms", "database-implementations"]
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]

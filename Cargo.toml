@@ -5,13 +5,14 @@ resolver = "2"
 [workspace.package]
 edition = "2021"
 license = "Apache-2.0"
+repository = "https://github.com/zraftz/rafter-app"
 rust-version = "1.88"
 
 [workspace.dependencies]
-rafter = { git = "https://github.com/zraftz/rafter.git", rev = "cbd84f3c1cb1033f05522ce9036eb699c356e11e" }
-rafter-runtime-api = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "25834ad8066762a9c0d6c2e60b6da268bb7f7ab1" }
-rafter-runtime = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "25834ad8066762a9c0d6c2e60b6da268bb7f7ab1" }
-rafter-storage = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "25834ad8066762a9c0d6c2e60b6da268bb7f7ab1" }
+rafter = { git = "https://github.com/zraftz/rafter.git", rev = "e6aa7588d1c2570b13a7a555ca9e86292d2909d0" }
+rafter-runtime-api = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "21c1e85e47a8fc288365c5e0c475ee16daa73d17" }
+rafter-runtime = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "21c1e85e47a8fc288365c5e0c475ee16daa73d17" }
+rafter-storage = { git = "https://github.com/zraftz/rafter-runtime.git", rev = "21c1e85e47a8fc288365c5e0c475ee16daa73d17" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
