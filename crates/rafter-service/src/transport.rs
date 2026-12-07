@@ -13,9 +13,8 @@
 //! the queue. An async twin of this trait would describe how that task is
 //! spawned and awaited. That scheduling policy belongs to the embedding.
 //!
-//! An unauthenticated transport must say so in its own name, not only in its
-//! documentation: `rafter-transport-tcp-insecure` is the shipped example of the
-//! rule, and it is a demo rather than a deployment target.
+//! Use mutually authenticated TLS for networked peers. Local integrations
+//! can supply their own implementation of the transport contract.
 //!
 //! The boundary itself lives in `raft` and the value it carries in `policy`,
 //! both private and re-exported here. What stays in this file is the inbound
