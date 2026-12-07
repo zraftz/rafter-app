@@ -11,6 +11,7 @@
 mod read_support;
 mod support;
 
+use rafter_invariant_test::oracle_assert;
 use std::collections::BTreeSet;
 
 use read_support::assert_empty_report;
@@ -253,7 +254,7 @@ fn linearizable_read_helper_returns_result_when_barrier_grants() {
         .expect("linearizable read succeeds")
         .outcome;
 
-    assert!(matches!(
+    oracle_assert!(matches!(
         outcome,
         ReadOutcome::Ready {
             result: Some(ref result),
@@ -871,7 +872,7 @@ fn read_barrier_grants_when_the_read_index_is_a_non_application_entry() {
         .expect("linearizable read succeeds")
         .outcome;
 
-    assert!(
+    oracle_assert!(
         matches!(
             outcome,
             ReadOutcome::Ready {
@@ -1136,7 +1137,7 @@ fn read_barrier_does_not_grant_while_an_application_entry_below_the_read_index_i
         .expect("the barrier starts")
         .outcome;
 
-    assert!(
+    oracle_assert!(
         matches!(
             stalled,
             ReadOutcome::LinearizableFreshnessUnavailable {
@@ -1159,7 +1160,7 @@ fn read_barrier_does_not_grant_while_an_application_entry_below_the_read_index_i
         .expect("the barrier grants once entry 5 is applied")
         .outcome;
 
-    assert!(
+    oracle_assert!(
         matches!(
             served,
             ReadOutcome::Ready {

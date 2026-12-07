@@ -2,12 +2,12 @@
 schema = 3
 semantics = 6
 producer = "0.0.3-rc.8"
-contract_sha256 = "4bcdb0f36f111db3cccde96ad18bd0771ee766ebeab59f2ac64f9c387ba3c3c8"
+contract_sha256 = "d90c39dd2fa85188b75d2eb95f26692574a0466dbd8de78cd928ff49f564e11c"
 
 [analysis]
-inventory_sha256 = "eac0c39ef613cb4b1347a24b3a698c5767472706c234aecced633245cd910016"
+inventory_sha256 = "e5f8625fc7d2f3a0b5d13a9f0af4a832ae841317b851172d86dac8afa0c0df8d"
 exclusions_sha256 = "558ec057ec16458b06b14492225f2c7fc82945aacba1d6ebd42f6bd7290a43d9"
-cargo_lock_sha256 = "ae566fe25dac35bdfc69581f9716345864418dd1c2859db603b80e66795c0b47"
+cargo_lock_sha256 = "efabda39cf6be25407afe33e4d63fe548b0cb6efce6e14e63d31a0611cd0ee42"
 cargo_features_sha256 = "88645f290ea29e6d276b25d91fe899f6905e1c3518ce54181323670e42b1d487"
 feature_worlds_sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 feature_worlds = 0
@@ -16,15 +16,15 @@ targets = 37
 physical_rust_files = 167
 base_source_contexts = 354
 derived_source_contexts = 0
-source_facts = 101290
-projection_queries = 887792
-projected_facts = 633
+source_facts = 101447
+projection_queries = 888054
+projected_facts = 636
 unresolved_bindings = 0
 analyzer_semantics = 6
 
 [[analysis.contract_source]]
 path = "zrail.toml"
-sha256 = "ee9ba62e0c3ca40d6ac3c6429fb049e01836b14a4bb23dde7151eb43a8461a2e"
+sha256 = "7e076a931a39535732248f5fb209fbfa20f0999734a54fd8b91de0f0a9aa9312"
 
 [[package]]
 name = "rafter-app"
@@ -42,6 +42,20 @@ default_features = true
 kind = "git"
 repository = "https://github.com/zraftz/rafter.git"
 rev = "e6aa7588d1c2570b13a7a555ca9e86292d2909d0"
+
+[[package.dependency]]
+alias = "rafter-invariant-test"
+name = "rafter-invariant-test"
+crate_root = "rafter_invariant_test"
+kind = "development"
+scope = "external"
+optional = false
+default_features = true
+
+[package.dependency.source]
+kind = "git"
+repository = "https://github.com/zraftz/rafter-qualification.git"
+rev = "1cec9edb4272bb49aeb7401aa2640576606754ee"
 
 [[package.dependency]]
 alias = "rafter-runtime"
@@ -157,6 +171,12 @@ kind = "git"
 repository = "https://github.com/zraftz/rafter-runtime.git"
 rev = "ac8c67a4c4f75590f2bc8aafe09e4dc48d20083d"
 
+[[macro_source]]
+allowance = "rafter_invariant_test::oracle_assert"
+package = "rafter-invariant-test"
+version = "0.0.1"
+source = "git+https://github.com/zraftz/rafter-qualification.git?rev=1cec9edb4272bb49aeb7401aa2640576606754ee#1cec9edb4272bb49aeb7401aa2640576606754ee"
+
 [[ratchet]]
 rule = "rust.file-size"
 target = "crates/rafter-app/src/lib.rs"
@@ -190,7 +210,7 @@ value = 1466
 [[ratchet]]
 rule = "rust.file-size"
 target = "crates/rafter-app/tests/group_read.rs"
-value = 1288
+value = 1289
 
 [[ratchet]]
 rule = "rust.file-size"

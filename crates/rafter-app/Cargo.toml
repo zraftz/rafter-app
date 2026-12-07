@@ -14,6 +14,7 @@ rafter.workspace = true
 rafter-runtime-api.workspace = true
 
 [dev-dependencies]
+rafter-invariant-test.workspace = true
 rafter-runtime.workspace = true
 rafter-storage.workspace = true
 
