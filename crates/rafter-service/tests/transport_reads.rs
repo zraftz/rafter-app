@@ -14,7 +14,8 @@ use std::{cell::Cell, collections::BTreeMap};
 
 use rafter_runtime::RaftRuntimeError;
 use rafter_service::{
-    AuthenticatedPeerEnvelope, DriverUnavailableReason, ReadOptions, TransportDriverOptions,
+    AuthenticatedPeerEnvelope, DriverUnavailableReason, InboundEnvelopeError, ReadOptions,
+    TransportDriverOptions,
 };
 use support::transport::*;
 use support::*;
@@ -307,7 +308,9 @@ fn a_failed_readiness_probe_preserves_the_committed_write_receipt() {
         .expect_err("the applied index probe after application fails once");
     assert!(matches!(
         failure,
-        ManagedDriverError::Group { cause }
+        InboundEnvelopeError::Driver {
+            source: ManagedDriverError::Group { cause },
+        }
             if matches!(cause.downcast_ref::<GroupError<KvStateMachineError, RaftRuntimeError>>(),
                 Some(GroupError::StateMachine { operation: StateMachineOperation::AppliedIndex, .. }))
     ));

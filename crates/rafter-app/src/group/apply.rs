@@ -12,6 +12,7 @@ use super::{
 };
 
 /// Snapshot boundary required before applying a run of entries.
+#[derive(Clone, Copy)]
 pub(super) enum ApplySnapshotFloor {
     Required(LogIndex),
     /// The next output installs this boundary. With no earlier boundary
@@ -150,7 +151,7 @@ where
         }
 
         if let Some(entry) = entries.first() {
-            self.reject_if_snapshot_restore_required(
+            Self::reject_if_snapshot_restore_required(
                 app_applied_index,
                 entry.index,
                 snapshot_floor,

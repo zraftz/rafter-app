@@ -139,7 +139,7 @@ where
                             previous_snapshot_index,
                         );
                         let applied = self.app_applied_index()?;
-                        self.reject_if_snapshot_restore_required(applied, entry_index, floor)?;
+                        Self::reject_if_snapshot_restore_required(applied, entry_index, floor)?;
                     }
                     break;
                 }
@@ -151,7 +151,6 @@ where
 
     /// Checks the runtime boundary before an apply can advance application state.
     pub(super) fn reject_if_snapshot_restore_required(
-        &self,
         app_applied_index: LogIndex,
         entry_index: LogIndex,
         snapshot_floor: ApplySnapshotFloor,

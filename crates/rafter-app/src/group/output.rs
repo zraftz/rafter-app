@@ -9,8 +9,8 @@ use super::apply::ApplySnapshotFloor;
 use super::{
     ApplyEntry, Debug, GrantedReadIndex, GroupResult, GroupStepReport, LeadershipTransferEvent,
     LocalProposalId, LogIndex, Message, NodeId, PeerEnvelope, PersistedRaftRuntime, ProposalEvent,
-    RaftGroup, RaftOutput, ReadId, ReplicatedStateMachine, SnapshotEvent, StepReportOptions,
-    StepReportResult, Term,
+    RaftGroup, RaftOutput, RaftSnapshot, ReadId, ReplicatedStateMachine, SnapshotEvent,
+    StepReportOptions, StepReportResult, Term,
 };
 
 impl<G, A, R> RaftGroup<G, A, R>
@@ -207,19 +207,12 @@ where
                 self.record_canceled_read(read_id, reason, report);
             }
             RaftOutput::ApplySnapshot { snapshot } => {
-                self.validate_snapshot_output(&snapshot)?;
-                let snapshot_floor = apply_entries.last().map_or(
-                    ApplySnapshotFloor::Required(self.raft.snapshot_index()),
-                    |entry| {
-                        self.snapshot_floor_before_install(
-                            entry.index,
-                            snapshot.metadata.last_included_index,
-                            previous_snapshot_index,
-                        )
-                    },
-                );
-                self.apply_entries(std::mem::take(apply_entries), snapshot_floor, report)?;
-                self.apply_snapshot_output(snapshot, report)?;
+                self.record_snapshot_output(
+                    snapshot,
+                    previous_snapshot_index,
+                    apply_entries,
+                    report,
+                )?;
             }
             RaftOutput::StageSnapshotChunk { chunk } => {
                 report.snapshot_events.push(SnapshotEvent::StageChunk {
@@ -242,6 +235,28 @@ where
             RaftOutput::ConfigurationCommitted { .. } => {}
         }
         Ok(())
+    }
+
+    fn record_snapshot_output(
+        &mut self,
+        snapshot: RaftSnapshot,
+        previous_snapshot_index: Option<LogIndex>,
+        apply_entries: &mut Vec<ApplyEntry<A::Command>>,
+        report: &mut GroupStepReport<G, A::CommandResult>,
+    ) -> GroupResult<A, R, ()> {
+        self.validate_snapshot_output(&snapshot)?;
+        let snapshot_floor = apply_entries.last().map_or(
+            ApplySnapshotFloor::Required(self.raft.snapshot_index()),
+            |entry| {
+                self.snapshot_floor_before_install(
+                    entry.index,
+                    snapshot.metadata.last_included_index,
+                    previous_snapshot_index,
+                )
+            },
+        );
+        self.apply_entries(std::mem::take(apply_entries), snapshot_floor, report)?;
+        self.apply_snapshot_output(snapshot, report)
     }
 
     /// Records a local append, but only for a proposal this group is tracking.
