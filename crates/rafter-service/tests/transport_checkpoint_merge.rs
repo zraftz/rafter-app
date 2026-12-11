@@ -411,7 +411,7 @@ fn a_contradictory_checkpoint_is_refused_and_installs_nothing() {
             ControlPlaneCheckpointError::CurrentStateWithoutRetirement,
         ),
         (
-            checkpoint(Some(2), &[1, 2, 5]),
+            checkpoint(Some(2), &[1, 2, 5, 8]),
             ControlPlaneCheckpointError::LiveMemberAboveMark {
                 node_id: NodeId(5),
                 mark: NodeId(2),

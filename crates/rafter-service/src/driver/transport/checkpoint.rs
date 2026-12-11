@@ -61,7 +61,7 @@ pub(super) use super::merge::{live, merge_current_state, IncomingObservation, Re
 /// that has been running — are not one chain, and merging them arbitrarily is
 /// withdrawn from the contract. [`super::reconciliation`] names the two callers.
 ///
-/// The rule that enforces it is positional and is the first thing the body does:
+/// After validating the record, enforce the chain rule by position:
 /// **a record standing before the candidate's own observation is refused**, with
 /// [`ControlPlaneCheckpointError::StaleCurrentState`]. Equal positions keep the
 /// contradiction arm; later ones merge.
@@ -198,59 +198,47 @@ where
         return Err(ControlPlaneCheckpointError::ContradictedRecordMerged { through });
     }
 
-    // Taken apart rather than read through, so the restored observation is moved
-    // into the candidate rather than cloned into it. The two halves are what
-    // spent-ness is computed from either way.
+    let joined = stage_checkpoint_join(candidate, checkpoint, group_id)?;
+
+    // Publish only after the complete staged record has passed validation.
+    // The raw committed floor is not part of the checkpoint: the caller
+    // publishes it from the adopted runtime's endpoint.
+    candidate.committed_id_high_water = joined.committed_id_high_water;
+    candidate.current_committed = joined.current_committed;
+    // The contradiction marker belongs to the driver, not the candidate.
+    Ok(joined.contradicted_at)
+}
+
+fn stage_checkpoint_join<'a, G: Ord>(
+    candidate: &MembershipCandidate,
+    checkpoint: PeerControlPlaneCheckpoint<G>,
+    group_id: &'a G,
+) -> Result<PeerControlPlaneCheckpoint<&'a G>, ControlPlaneCheckpointError> {
     let PeerControlPlaneCheckpoint {
-        committed_id_high_water: restored_mark,
-        current_committed: restored_state,
-        contradicted_at: restored_contradiction,
+        committed_id_high_water: incoming_mark,
+        current_committed: incoming,
+        contradicted_at,
         ..
     } = checkpoint;
-
-    // **The chain rule, before either side is read for anything else.** A record
-    // that observed the committed membership before this candidate did is not a
-    // later record of this candidate's chain, and merging one is the laundering
-    // vector above. A record with no observation at all carries no position and
-    // is not judged here — `adopt_group` passes exactly that, and it has to stay
-    // a no-op.
-    if let (Some(held), Some(incoming)) = (
-        candidate.current_committed.as_ref(),
-        restored_state.as_ref(),
-    ) {
-        if incoming.through < held.through {
-            return Err(ControlPlaneCheckpointError::StaleCurrentState {
-                held: held.through,
-                incoming: incoming.through,
-            });
-        }
-    }
+    let held = candidate.current_committed.as_ref();
+    let incoming = incoming.as_ref();
+    validate_checkpoint_order(held, incoming)?;
 
     let held_mark = candidate.committed_id_high_water;
-    let held_state = candidate.current_committed.clone();
-    let committed_id_high_water = match (held_mark, restored_mark) {
-        (Some(held), Some(restored)) => Some(held.max(restored)),
-        (held, None) => held,
-        (None, restored) => restored,
+    let committed_id_high_water = held_mark.max(incoming_mark);
+    let spent = |node_id| {
+        spends_under(held_mark, held, node_id) || spends_under(incoming_mark, incoming, node_id)
     };
-    let spent = |node_id: NodeId| {
-        spends_under(held_mark, held_state.as_ref(), node_id)
-            || spends_under(restored_mark, restored_state.as_ref(), node_id)
-    };
-    // A record carries no transition, so it proves no removal on its own. What
-    // the *pair* proves — an identity named at one position and absent at a later
-    // one — is the merge's own inference.
-    let proves_nothing = BTreeSet::new();
-    let current_committed = match restored_state.as_ref() {
-        // The incoming record observed nothing, so it can raise no mark either
-        // (the biconditional above), and there is nothing to merge.
-        None => held_state.clone(),
+    let current_committed = match incoming {
+        None => held.cloned(),
+        // A checkpoint carries no transition; any inferred removals come
+        // from comparing this observation with the held observation.
         Some(incoming) => Some(merge_current_state(
-            held_state.as_ref(),
+            held,
             &IncomingObservation {
                 through: incoming.through,
                 membership: &incoming.membership,
-                proven_removed: &proves_nothing,
+                proven_removed: &BTreeSet::new(),
             },
             &spent,
         )?),
@@ -260,21 +248,25 @@ where
         group: group_id,
         committed_id_high_water,
         current_committed,
-        contradicted_at: restored_contradiction,
+        contradicted_at,
     };
     joined.validate(&group_id)?;
+    Ok(joined)
+}
 
-    // The raw committed floor is deliberately not restored from here. It answers
-    // "what does this replica's own stream say the cluster has committed now", a
-    // record says what this driver has *spent*, and both entry points that reach
-    // this call publish the runtime's endpoint afterwards — so the floor is
-    // assigned from the runtime before the driver serves anything.
-    candidate.committed_id_high_water = joined.committed_id_high_water;
-    candidate.current_committed = joined.current_committed;
-    // The marker travels back to the caller rather than onto the candidate. A
-    // candidate is the four membership fields and nothing else — it is dropped
-    // whole on a refusal — while the marker is a fact about the *driver*, and it
-    // has to be recorded before the replay routes anything or the freeze it
-    // licenses starts one batch too late.
-    Ok(joined.contradicted_at)
+fn validate_checkpoint_order(
+    held: Option<&CurrentCommittedState>,
+    incoming: Option<&CurrentCommittedState>,
+) -> Result<(), ControlPlaneCheckpointError> {
+    // A record without an observation has no position to compare. An equal
+    // position is allowed here; the join checks it for a contradiction.
+    if let (Some(held), Some(incoming)) = (held, incoming) {
+        if incoming.through < held.through {
+            return Err(ControlPlaneCheckpointError::StaleCurrentState {
+                held: held.through,
+                incoming: incoming.through,
+            });
+        }
+    }
+    Ok(())
 }
